@@ -20,14 +20,88 @@ namespace WorldBackgroundEditor {
         };
     }
 
+    static bool Painted(Cell c){
+        return c.tags!=null && (c.tags.Contains(marker) || c.tags.Contains(legacyMarker));
+    }
+    static Cell Region(Cell original,float left,float bottom,float right,float top){
+        return Rectangle(original.zoneType,original.biomeIdx,(int)(left+.5f),(int)(bottom+.5f),
+            (int)(right-.5f),(int)(top-.5f));
+    }
     public static void Overlay(List<Cell> list,Cell patch) {
+        // Work backwards: join only while no intervening edit can be reordered.
         var r=patch.poly.bounds;
-        list.RemoveAll(delegate(Cell old) {
-            if(old.tags==null || (!old.tags.Contains(marker) && !old.tags.Contains(legacyMarker))) return false;
+        bool join=true;
+        for(int i=list.Count-1;i>=0;i--){
+            var old=list[i];
+            if(!Painted(old)){join=false;continue;}
             var b=old.poly.bounds;
-            return b.xMin>=r.xMin && b.xMax<=r.xMax && b.yMin>=r.yMin && b.yMax<=r.yMax;
-        });
+            if(b.xMin>=r.xMin && b.xMax<=r.xMax && b.yMin>=r.yMin && b.yMax<=r.yMax){
+                list.RemoveAt(i);continue;
+            }
+            bool sameX=b.xMin==r.xMin && b.xMax==r.xMax;
+            bool sameY=b.yMin==r.yMin && b.yMax==r.yMax;
+            if(join && old.zoneType==patch.zoneType && old.biomeIdx==patch.biomeIdx &&
+                ((sameX && b.yMin<=r.yMax && r.yMin<=b.yMax) ||
+                 (sameY && b.xMin<=r.xMax && r.xMin<=b.xMax))){
+                patch=Region(patch,Mathf.Min(b.xMin,r.xMin),Mathf.Min(b.yMin,r.yMin),
+                    Mathf.Max(b.xMax,r.xMax),Mathf.Max(b.yMax,r.yMax));
+                r=patch.poly.bounds;list.RemoveAt(i);continue;
+            }
+            if(!b.Overlaps(r)) {join=false;continue;}
+            join=false;
+            // Trim a fully overwritten edge without splitting the older record.
+            if(r.yMin<=b.yMin && r.yMax>=b.yMax){
+                if(r.xMin<=b.xMin) list[i]=Region(old,r.xMax,b.yMin,b.xMax,b.yMax);
+                else if(r.xMax>=b.xMax) list[i]=Region(old,b.xMin,b.yMin,r.xMin,b.yMax);
+            } else if(r.xMin<=b.xMin && r.xMax>=b.xMax){
+                if(r.yMin<=b.yMin) list[i]=Region(old,b.xMin,r.yMax,b.xMax,b.yMax);
+                else if(r.yMax>=b.yMax) list[i]=Region(old,b.xMin,b.yMin,b.xMax,r.yMin);
+            }
+        }
         list.Add(patch);
+    }
+
+    static readonly System.Reflection.MethodInfo send=AccessTools.Method(typeof(SubworldZoneRenderData),"InitSimZones");
+    static readonly System.Reflection.FieldInfo lookup=AccessTools.Field(typeof(SubworldZoneRenderData),"zoneTextureArrayIndices");
+    static readonly System.Reflection.FieldInfo colours=AccessTools.Field(typeof(SubworldZoneRenderData),"colourTex");
+    static readonly System.Reflection.FieldInfo indices=AccessTools.Field(typeof(SubworldZoneRenderData),"indexTex");
+    static byte[] buffer;
+    static bool nativeRefresh;
+    internal static void Clear(){buffer=null;nativeRefresh=false;}
+    internal static byte[] Encode(Zone[] zones){
+        // The native message requires a full snapshot, including edits by other mods.
+        if(buffer==null || buffer.Length!=zones.Length) buffer=new byte[zones.Length];
+        for(int i=0;i<zones.Length;i++) buffer[i]=zones[i]==Zone.Space?(byte)255:(byte)zones[i];
+        return buffer;
+    }
+    static bool RefreshRegion(SubworldZoneRenderData data,Zone zone,byte biome,int x,int y,int right,int top){
+        if(nativeRefresh || lookup==null || colours==null || indices==null) return false;
+        try{
+            var colour=colours.GetValue(data) as Texture2D;
+            var index=indices.GetValue(data) as Texture2D;
+            var ids=lookup.GetValue(data) as int[];
+            if(!colour || !index || colour.format!=TextureFormat.RGB24 || index.format!=TextureFormat.RGB24 ||
+                colour.width!=Grid.WidthInCells || index.width!=colour.width ||
+                colour.height!=Grid.HeightInCells || index.height!=colour.height ||
+                !colour.isReadable || !index.isReadable || ids==null) return false;
+            var tint=data.zoneColours[(int)zone];
+            byte id=zone==Zone.Space?(byte)255:(byte)ids[(int)zone];
+            var rgb=colour.GetRawTextureData<byte>();
+            var map=index.GetRawTextureData<byte>();
+            for(int j=y;j<=top;j++){
+                int k=Grid.XYToCell(x,j)*3;
+                for(int i=x;i<=right;i++,k+=3){
+                    rgb[k]=tint.r;rgb[k+1]=tint.g;rgb[k+2]=tint.b;
+                    map[k]=id;map[k+1]=biome;map[k+2]=(byte)zone;
+                }
+            }
+            colour.Apply(false,false);index.Apply(false,false);
+            return true;
+        }catch(System.Exception ex){
+            nativeRefresh=true;
+            Debug.LogWarning("[WorldBackgroundEditor] Restoring native zone refresh: "+ex.Message);
+            return false;
+        }
     }
 
     internal static void Paint(Zone zone,int x,int y,int right,int top) {
@@ -45,7 +119,7 @@ namespace WorldBackgroundEditor {
         var list=SaveLoader.Instance.clusterDetailSave.overworldCells;
         byte biome=0;
         foreach(var c in list) if(c.zoneType==zone) {biome=c.biomeIdx;break;}
-        var send=AccessTools.Method(typeof(SubworldZoneRenderData),"InitSimZones");
+
         if(send==null || zones.Length!=Grid.CellCount) return;
         bool changed=false;
         for(int j=y;j<=top;j++) for(int i=x;i<=right;i++) {
@@ -57,10 +131,9 @@ namespace WorldBackgroundEditor {
         // Both native rasterizers visit saved polygons in list order, last match wins.
         Overlay(list,Rectangle(zone,biome,x,y,right,top));
         for(int j=y;j<=top;j++) for(int i=x;i<=right;i++) zones[Grid.XYToCell(i,j)]=zone;
-        var bytes=new byte[zones.Length];
-        for(int i=0;i<bytes.Length;i++) bytes[i]=zones[i]==Zone.Space ? (byte)255 : (byte)zones[i];
-        send.Invoke(data,new object[]{bytes});
-        data.OnActiveWorldChanged();
+        Underground.Invalidate(y,top);
+        send.Invoke(data,new object[]{Encode(zones)});
+        if(!RefreshRegion(data,zone,biome,x,y,right,top)) data.OnActiveWorldChanged();
     }
  }
 

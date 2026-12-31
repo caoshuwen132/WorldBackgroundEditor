@@ -22,6 +22,7 @@ static class NativeOptions {
     }
     static void Save(HeightOptions opt) {
         opt.OnOptionsChanged();
+        if(!opt.WallpaperPanelEnabled) WallpaperPanel.Close();
         PlayerPrefs.SetString(Pref,JsonConvert.SerializeObject(HeightOptions.Current));
         PlayerPrefs.Save();
     }
@@ -135,29 +136,31 @@ static class NativeOptions {
         render=delegate {
             if(content) {content.gameObject.SetActive(false);Object.Destroy(content.gameObject);}
             content=Box(panel,"Settings",0,0,440,440,null);
-            Pair(content,message,186,T("自动拉平背景","Flatten new maps"),opt.FlattenEnabled,delegate(bool on){opt.FlattenEnabled=on;render();});
-            Pair(content,message,135,T("建造与拆除背景","Paint & remove"),opt.EditEnabled,delegate(bool on){opt.EditEnabled=on;render();});
+            Pair(content,message,195,T("自动拉平背景","Flatten new maps"),opt.FlattenEnabled,delegate(bool on){opt.FlattenEnabled=on;render();});
+            Pair(content,message,144,T("建造与拆除背景","Paint & remove"),opt.EditEnabled,delegate(bool on){opt.EditEnabled=on;render();});
+            Pair(content,message,93,T("局内背景窗口","Wallpaper panel"),opt.WallpaperPanelEnabled,delegate(bool on){opt.WallpaperPanelEnabled=on;render();});
+            Label(content,message,T("Ctrl+F8 打开窗口，关闭此选项仍保留已选背景","Ctrl+F8 opens the panel. Disabling it keeps your image."),0,55,438,13);
             if(!opt.FlattenEnabled) {
-                Label(content,message,T("新地图保留原有的太空分界线。","New maps keep their original space boundary."),0,31,438,16);
-                Label(content,message,T("已保存的高度设置会保留。","Saved height settings are retained."),0,-2,438,16);
+                Label(content,message,T("新地图保留原有的太空分界线。","New maps keep their original space boundary."),0,-12,438,16);
+                Label(content,message,T("已保存的高度设置会保留。","Saved height settings are retained."),0,-45,438,16);
                 return;
             }
             bool auto=opt.Mode==HeightMode.Automatic;
-            Pair(content,message,74,T("高度模式","Mode"),auto,delegate(bool on){
+            Pair(content,message,16,T("高度模式","Mode"),auto,delegate(bool on){
                 opt.Mode=on?HeightMode.Automatic:HeightMode.Fixed;render();
             },T("自动加减","Automatic"),T("固定高度","Fixed"));
             if(auto) {
-                Pair(content,message,23,T("自动基准","Base"),opt.UsesBorder,delegate(bool on){
+                Pair(content,message,-35,T("自动基准","Base"),opt.UsesBorder,delegate(bool on){
                     opt.Basis=on?AutoBase.Border:AutoBase.Area;render();
                 },T("中子质边框","Neutronium"),T("太空面积","Space area"));
-                Number(content,message,T("自动调整（格）","Offset (tiles)"),-33,-1024,opt.Offset,delegate(int n){opt.Offset=n;});
-                Label(content,message,T("正数增加太空高度，分界线下移","Positive offsets lower the boundary."),0,-82,432,16);
-                Label(content,message,T("负数减少太空高度，分界线上移","Negative offsets raise the boundary."),0,-108,432,16);
+                Number(content,message,T("自动调整（格）","Offset (tiles)"),-90,-1024,opt.Offset,delegate(int n){opt.Offset=n;});
+                Label(content,message,T("正数增加太空高度，分界线下移","Positive offsets lower the boundary."),0,-134,432,16);
+                Label(content,message,T("负数减少太空高度，分界线上移","Negative offsets raise the boundary."),0,-160,432,16);
             } else {
-                Number(content,message,T("固定高度（格）","Height (tiles)"),15,1,opt.FixedHeight,delegate(int n){opt.FixedHeight=n;});
-                Label(content,message,T("从地图顶部向下数，忽略自动调整值。","Count from the top. Offsets are ignored."),0,-40,432,16);
+                Number(content,message,T("固定高度（格）","Height (tiles)"),-39,1,opt.FixedHeight,delegate(int n){opt.FixedHeight=n;});
+                Label(content,message,T("从地图顶部向下数，忽略自动调整值。","Count from the top. Offsets are ignored."),0,-94,432,16);
             }
-            Label(content,message,T("自动拉平仅对新生成的地图生效。","Flattening only affects new maps."),0,-144,430,15);
+            Label(content,message,T("自动拉平仅对新生成的地图生效。","Flattening only affects new maps."),0,-196,430,15);
         };
         reset=delegate {opt=new HeightOptions();render();};
         render();
@@ -216,4 +219,3 @@ static class NativeOptions {
     }
 }
 }
-

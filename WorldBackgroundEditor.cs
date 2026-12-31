@@ -12,6 +12,7 @@ namespace WorldBackgroundEditor {
  public sealed class Mod : KMod.UserMod2 {
     public override void OnLoad(Harmony harmony) {
         base.OnLoad(harmony);
+        Wallpaper.Root=mod.ContentPath;
         NativeOptions.Load(mod.ContentPath);
     }
  }
@@ -23,6 +24,7 @@ namespace WorldBackgroundEditor {
     public AutoBase Basis { get; set; }
     public int Offset { get; set; }
     public int FixedHeight { get; set; }
+    public bool WallpaperPanelEnabled { get; set; }
     public bool FlattenEnabled { get; set; }
     private bool? edit,legacyPaint,legacyRemove;
     [Newtonsoft.Json.JsonProperty("PaintEnabled")]
@@ -36,6 +38,7 @@ namespace WorldBackgroundEditor {
     public HeightOptions() {
         FixedHeight=20;
         FlattenEnabled=true;
+        WallpaperPanelEnabled=true;
         Mode=HeightMode.Automatic;
         Basis=AutoBase.Border;
         Offset=0;

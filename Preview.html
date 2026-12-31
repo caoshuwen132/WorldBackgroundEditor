@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>世界背景编辑器 · 图片预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101621;color:#eef3ff;font:15px system-ui,"Microsoft Yahei",sans-serif}main{width:min(1380px,94vw);margin:4vh auto}header,.bar,label{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:24px}small,p{color:#a7b6ca}section{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:18px}aside{background:#202939;padding:22px;border-radius:14px}#frame{aspect-ratio:16/9;overflow:hidden;position:relative;background:#151d2a;touch-action:none;border-radius:12px;cursor:grab}#frame:active{cursor:grabbing}#art{position:absolute;pointer-events:none;user-select:none;transform:translate(-50%,-50%)}#frame.grid:after{content:'';position:absolute;inset:0;background:linear-gradient(#acf3 1px,transparent 1px),linear-gradient(90deg,#acf3 1px,transparent 1px);background-size:3.125% 5.55556%;pointer-events:none}button,.file{border:0;color:white;font:inherit;background:#344257;border-radius:7px;padding:10px 9px;cursor:pointer}button:hover,.file:hover{background:#54647d}.file{background:#964569;text-align:center;display:block;margin:16px 0}button.selected{background:#17665f;outline:1px solid #50dfc5}input[type=range]{width:100%;accent-color:#53c4bc;margin:8px 0 21px}output{color:#87eee6}p{line-height:1.7;font-size:14px}#name{overflow-wrap:anywhere}footer{margin-top:22px;color:#9fb3cf}@media(max-width:850px){section{grid-template-columns:1fr}}
+</style>
+<main><header><h1>世界背景编辑器　<small>图片预览</small></h1><small>16 ∶ 9　·　离线试用</small></header>
+<section><div><div id="frame"><img id="art" alt="背景预览"></div><div class="bar"><p id="name">星环</p><label><input type="checkbox" id="grid">显示参考网格</label></div></div>
+<aside><div class="bar" style="margin-bottom:16px"><button id="space">太空背景</button><button id="ground">地下背景</button></div><div class="bar"><button id="rings" class="selected">星环</button><button id="aurora">极光</button><button id="reset">重置</button></div>
+<label class="file">导入本地图片<input id="local" hidden type="file" accept="image/png,image/jpeg"></label>
+<div id="sliders"></div><p>拖动图片调整位置，滚轮缩放。向右和向上为正值。</p></aside></section>
+<footer>此页演示图片构图，不模拟游戏渲染。图片仅在浏览器本地读取。游戏内按 Ctrl+F8，按此处的百分比调整并保存。</footer></main>
+<script>
+const el=id=>document.getElementById(id), view=el('frame'),pic=el('art'),s=[];
+let url,drag;
+for(const [name,min,max,val] of [['缩放',10,400,100],['水平位置',-100,100,0],['垂直位置',-100,100,0],['不透明度',0,100,100]]){
+ const l=document.createElement('label'),i=document.createElement('input');
+ l.innerHTML=name+'<output></output>';i.type='range';i.min=min;i.max=max;i.value=val;i.oninput=draw;s.push(i);el('sliders').append(l,i);
+}
+function draw(){
+ const [z,x,y,a]=s.map(i=>{i.previousSibling.lastChild.textContent=i.value+'%';return +i.value});
+ if(!pic.naturalWidth)return;
+ pic.style.width=Math.max(view.clientWidth,view.clientHeight*pic.naturalWidth/pic.naturalHeight)*z/100+'px';
+ pic.style.left=(50+x)+'%';pic.style.top=(50-y)+'%';pic.style.opacity=a/100;
+}
+const tabs={
+ space:{names:['星环','极光'],files:['Rings','Aurora'],index:0,values:[100,0,0,100]},
+ ground:{names:['幽铃蕨林','金苔密林'],files:['Grotto','Crystal'],index:0,values:[100,0,0,25]}
+};
+let tab;
+function switchTab(id){
+ if(tab)tab.values=s.map(i=>i.value);
+ tab=tabs[id];
+ for(const k in tabs)el(k).classList.toggle('selected',k===id);
+ s.forEach((v,i)=>v.value=tab.values[i]);
+ choose(tab.index);
+}
+function choose(key){
+ if(url)URL.revokeObjectURL(url);url=null;
+ if(key===null){tab.local=el('local').files[0];el('local').value='';tab.index=-1}
+ else tab.index=['rings','aurora'].includes(key)?Number(key==='aurora'):key;
+ ['rings','aurora'].forEach((id,i)=>{
+   el(id).textContent=tab.names[i];el(id).classList.toggle('selected',tab.index===i);
+ });
+ el('name').textContent=tab.index<0?tab.local.name:tab.names[tab.index];
+ pic.src=tab.index<0?(url=URL.createObjectURL(tab.local)):'WorldBackgroundEditor/Backgrounds/'+(tab===tabs.space?'Space/':'Underground/')+tab.files[tab.index]+'.png';
+}
+for(const id in tabs)el(id).onclick=()=>switchTab(id);
+pic.onload=draw;pic.onerror=()=>el('name').textContent='图片无法读取，请重新选择';
+el('local').onchange=e=>{if(e.target.files.length)choose(null)};
+for(const id of ['rings','aurora'])el(id).onclick=()=>choose(id);
+el('reset').onclick=()=>{s.forEach((v,i)=>v.value=[100,0,0,tab===tabs.ground?25:100][i]);draw()};
+el('grid').onchange=e=>view.classList.toggle('grid',e.target.checked);
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,+s[1].value,+s[2].value]};
+view.onlostpointercapture=()=>drag=null;
+view.onpointermove=e=>{if(!drag)return;s[1].value=drag[2]+100*(e.clientX-drag[0])/view.clientWidth;s[2].value=drag[3]-100*(e.clientY-drag[1])/view.clientHeight;draw()};
+view.onwheel=e=>{e.preventDefault();s[0].value=+s[0].value-5*Math.sign(e.deltaY);draw()};
+window.onresize=draw;switchTab('ground');
+</script></html>
