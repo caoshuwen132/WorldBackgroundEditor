@@ -32,11 +32,14 @@ Extract the FlatSpace folder from the release ZIP into `Documents\Klei\OxygenNot
 
 Windows · PowerShell 7 · .NET Framework 4.x · Oxygen Not Included (build 766861)
 
-将两个脚本中的 `$m` 设为游戏的 Managed 目录。游戏程序集不随源码分发。
+[AI 与开发者维护指南 / Developer guide](AGENTS.md)
 
-Set `$m` in both scripts to the game's `OxygenNotIncluded_Data\Managed` folder. Game assemblies are not included. Run from the repository root.
+将环境变量 `ONI_MANAGED` 设为游戏的 Managed 目录。游戏程序集不随源码分发。
+
+Set `ONI_MANAGED` to the game's `OxygenNotIncluded_Data\Managed` folder. Game assemblies are not included. Run from the repository root.
 
 ```powershell
+$env:ONI_MANAGED = 'E:\SteamLibrary\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed'
 ./build.ps1
 ./test.ps1
 ```

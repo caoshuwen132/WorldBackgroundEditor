@@ -1,4 +1,4 @@
-$m='E:\SteamLibrary\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed'
+$m=if ($env:ONI_MANAGED) { $env:ONI_MANAGED } else { 'E:\SteamLibrary\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed' }
 $a=[Reflection.Assembly]::LoadFrom("$m/Assembly-CSharp.dll")
 $b=[Reflection.Assembly]::LoadFrom("$m/Assembly-CSharp-firstpass.dll")
 $f=62
