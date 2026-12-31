@@ -1,0 +1,8 @@
+backup-*/
+*.bak
+*.dll
+*.zip
+*.pdb
+*.user
+.vs/
+FlatSpace/config.json
