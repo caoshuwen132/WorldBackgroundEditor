@@ -5,19 +5,20 @@ using HarmonyLib;
 using System.Reflection;
 using Newtonsoft.Json;
 
-namespace FlatSpace {
+namespace WorldBackgroundEditor {
 static class NativeOptions {
-    const string Pref="CSW.FlatSpace.Options";
+    const string Pref="CSW.WorldBackgroundEditor.Options";
     static bool Chinese { get { return (Localization.GetCurrentLanguageCode() ?? "").StartsWith("zh"); } }
     internal static string T(string zh,string en) { return Chinese ? zh : en; }
     internal static void Load(string folder) {
         try {
             var json=PlayerPrefs.GetString(Pref,"");
+            if(json=="") json=PlayerPrefs.GetString("CSW.FlatSpace.Options","");
             var file=System.IO.Path.Combine(folder,"config.json");
             if(json=="" && System.IO.File.Exists(file)) json=System.IO.File.ReadAllText(file);
             var opt=JsonConvert.DeserializeObject<HeightOptions>(json) ?? new HeightOptions();
             opt.OnOptionsChanged();
-        } catch(System.Exception e) { Debug.LogWarning("[FlatSpace] Settings: "+e); }
+        } catch(System.Exception e) { Debug.LogWarning("[WorldBackgroundEditor] Settings: "+e); }
     }
     static void Save(HeightOptions opt) {
         opt.OnOptionsChanged();
@@ -121,13 +122,13 @@ static class NativeOptions {
         var message=(LocText)AccessTools.Field(typeof(ConfirmDialogScreen),"popupMessage").GetValue(dialog);
         System.Action reset=null;
         dialog.PopupConfirmDialog(" ",delegate {Save(opt);},delegate {},
-            T("恢复默认","Reset"),delegate {reset();},T("水平太空分界线","Flat Space"),T("保存","Save"),T("取消","Cancel"),null);
+            T("恢复默认","Reset"),delegate {reset();},T("世界背景编辑器","World Background Editor"),T("保存","Save"),T("取消","Cancel"),null);
         dialog.deactivateOnConfigurableAction=false;
         var area=message.GetComponent<LayoutElement>();
         if(!area) area=message.gameObject.AddComponent<LayoutElement>();
         area.minHeight=area.preferredHeight=440;
         Canvas.ForceUpdateCanvases();
-        var panel=Box(message.transform,"FlatSpace",0,0,440,440,null);
+        var panel=Box(message.transform,"WorldBackgroundEditor",0,0,440,440,null);
         panel.localScale=Vector3.one * Mathf.Clamp(message.rectTransform.rect.width/440f,.75f,1f);
         RectTransform content=null;
         System.Action render=null;
@@ -177,7 +178,7 @@ static class NativeOptions {
                 AddOptions(__instance,entries,ref pending);
             } catch (System.Exception ex) {
                 if (pending) Object.Destroy(pending.gameObject);
-                if (!warned) Debug.LogWarning("[FlatSpace] Options button skipped: "+ex);
+                if (!warned) Debug.LogWarning("[WorldBackgroundEditor] Options button skipped: "+ex);
                 warned=true;
             }
         }
@@ -186,7 +187,7 @@ static class NativeOptions {
             foreach (object row in entries) {
                 if (row==null) continue;
                 var index=(int)AccessTools.Field(row.GetType(),"mod_index").GetValue(row);
-                if (index<0 || index>=mods.Count || mods[index].staticID!="CSW.FlatSpace") continue;
+                if (index<0 || index>=mods.Count || mods[index].staticID!="CSW.WorldBackgroundEditor") continue;
                 var rect=(RectTransform)AccessTools.Field(row.GetType(),"rect_transform").GetValue(row);
                 if (!rect) continue;
                 var refs=rect.GetComponent<HierarchyReferences>();
@@ -195,9 +196,9 @@ static class NativeOptions {
                 var source=refs.GetReference<KButton>("ManageButton");
                 if (!label || !source) continue;
                 var version=label.transform;
-                if (!version.parent || version.parent.Find("FlatSpaceOptions")) return;
+                if (!version.parent || version.parent.Find("WorldBackgroundEditorOptions")) return;
                 var button=pending=Object.Instantiate(source,version.parent,false);
-                button.name="FlatSpaceOptions";
+                button.name="WorldBackgroundEditorOptions";
                 button.transform.SetSiblingIndex(version.GetSiblingIndex()+1);
                 button.ClearOnClick();
                 button.isInteractable=true;
@@ -215,7 +216,4 @@ static class NativeOptions {
     }
 }
 }
-
-
-
 

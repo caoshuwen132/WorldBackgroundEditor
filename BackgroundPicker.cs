@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using Zone=ProcGen.SubWorld.ZoneType;
 
-namespace FlatSpace {
+namespace WorldBackgroundEditor {
  // Borrow the product sidebar and its search callbacks. Keep background choices
  // in their own instance of the native prefab, outside the building skin pool.
  static class BackgroundPicker {
@@ -26,7 +26,7 @@ namespace FlatSpace {
         };
     }
     static string Name(int n) { return NativeOptions.T(zh[n],en[n]); }
-    static string Id(int n) { return "FlatSpace_"+zones[n]; }
+    static string Id(int n) { return "WorldBackgroundEditor_"+zones[n]; }
     static T Field<T>(string name) {return (T)AccessTools.Field(typeof(FacadeSelectionPanel),name).GetValue(picker);}
     static void Show(GameObject obj,bool visible) {
         if(!obj) return;
@@ -40,7 +40,7 @@ namespace FlatSpace {
         return (System.Action<ProductInfoScreen,bool>)System.Delegate.CreateDelegate(
             typeof(System.Action<ProductInfoScreen,bool>),method,false);
     }
-    const string RemoveId="FlatSpace_Space";
+    const string RemoveId="WorldBackgroundEditor_Space";
     internal static void Open(bool remove) {
         if(!HeightOptions.Current.EditEnabled) return;
         var target=remove ? RemoveId : Id(selected);
@@ -88,7 +88,7 @@ namespace FlatSpace {
             picker.SetSearchFilter("");
             picker.SelectedFacade=target;
         } catch(System.Exception e) {
-            Debug.LogWarning("[FlatSpace] Could not open background blueprints: "+e);
+            Debug.LogWarning("[WorldBackgroundEditor] Could not open background blueprints: "+e);
             Close();
         }
     }
@@ -185,11 +185,3 @@ namespace FlatSpace {
     static class Building { static void Prefix(){if(picker) Close();} }
  }
 }
-
-
-
-
-
-
-
-

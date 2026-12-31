@@ -7,9 +7,10 @@ using Zone=ProcGen.SubWorld.ZoneType;
 using Cell=Klei.WorldDetailSave.OverworldCell;
 using Polygon=Delaunay.Geo.Polygon;
 
-namespace FlatSpace {
+namespace WorldBackgroundEditor {
  public static class BackgroundEdit {
-    static readonly Tag marker=new Tag("CSW.FlatSpace.Painted");
+    static readonly Tag marker=new Tag("CSW.WorldBackgroundEditor.Painted");
+    static readonly Tag legacyMarker=new Tag("CSW.FlatSpace.Painted");
     public static Cell Rectangle(Zone zone,byte biome,int x,int y,int right,int top) {
         return new Cell {
             zoneType=zone, biomeIdx=biome, tags=new TagSet(new Tag[]{marker}),
@@ -22,7 +23,7 @@ namespace FlatSpace {
     public static void Overlay(List<Cell> list,Cell patch) {
         var r=patch.poly.bounds;
         list.RemoveAll(delegate(Cell old) {
-            if(old.tags==null || !old.tags.Contains(marker)) return false;
+            if(old.tags==null || (!old.tags.Contains(marker) && !old.tags.Contains(legacyMarker))) return false;
             var b=old.poly.bounds;
             return b.xMin>=r.xMin && b.xMax<=r.xMax && b.yMin>=r.yMin && b.yMax<=r.yMax;
         });
@@ -71,7 +72,7 @@ namespace FlatSpace {
         var player=PlayerController.Instance;
         if(!player || !DigTool.Instance) return;
         if(!instance) {
-            var go=new GameObject("FlatSpaceBrush");
+            var go=new GameObject("WorldBackgroundEditorBrush");
             go.SetActive(false);
             go.transform.SetParent(player.transform,false);
             instance=go.AddComponent<BackgroundTool>();
@@ -209,7 +210,7 @@ namespace FlatSpace {
         for(int n=0;n<2;n++) {
             bool remove=n==1;
 
-            var box=NativeOptions.Box(parent.transform,remove?"FlatSpaceRemove":"FlatSpaceBuild",0,0,90,108,remove?"#54354A":"#28545A");
+            var box=NativeOptions.Box(parent.transform,remove?"WorldBackgroundEditorRemove":"WorldBackgroundEditorBuild",0,0,90,108,remove?"#54354A":"#28545A");
             buttons.Add(box.gameObject);
             box.gameObject.SetActive(Visible(__instance));
             var layout=box.GetComponent<LayoutElement>();
@@ -244,12 +245,4 @@ namespace FlatSpace {
  [HarmonyPatch(typeof(PlanScreen),"ClearButtons")]
  static class MenuCleanup { static void Prefix(){BackgroundMenu.Clear();} }
 }
-
-
-
-
-
-
-
-
 

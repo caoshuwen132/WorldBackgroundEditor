@@ -8,7 +8,7 @@ using Delaunay.Geo;
 using Cell = Klei.WorldDetailSave.OverworldCell;
 using Zone = ProcGen.SubWorld.ZoneType;
 
-namespace FlatSpace {
+namespace WorldBackgroundEditor {
  public sealed class Mod : KMod.UserMod2 {
     public override void OnLoad(Harmony harmony) {
         base.OnLoad(harmony);
@@ -76,7 +76,7 @@ namespace FlatSpace {
                 yield return new CodeInstruction(OpCodes.Call,AccessTools.Method(typeof(Boundary),"Apply"));
             }
         }
-        if (!found) throw new InvalidOperationException("FlatSpace: incompatible SaveSim");
+        if (!found) throw new InvalidOperationException("WorldBackgroundEditor: incompatible SaveSim");
     }
 
     public static List<Vector2> Clip(List<Vector2> points, float h) {
@@ -174,11 +174,3 @@ namespace FlatSpace {
     }
  }
 }
-
-
-
-
-
-
-
-

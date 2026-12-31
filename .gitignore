@@ -5,4 +5,4 @@ backup-*/
 *.pdb
 *.user
 .vs/
-FlatSpace/config.json
+WorldBackgroundEditor/config.json

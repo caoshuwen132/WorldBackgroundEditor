@@ -3,31 +3,31 @@ $a=[Reflection.Assembly]::LoadFrom("$m/Assembly-CSharp.dll")
 $b=[Reflection.Assembly]::LoadFrom("$m/Assembly-CSharp-firstpass.dll")
 $f=62
 [void][Reflection.Assembly]::LoadFrom("$m/0Harmony.dll")
-[void][Reflection.Assembly]::LoadFrom((Resolve-Path FlatSpace/FlatSpace.dll))
+[void][Reflection.Assembly]::LoadFrom((Resolve-Path WorldBackgroundEditor/WorldBackgroundEditor.dll))
 $ErrorActionPreference='Stop'
 $ops=[HarmonyLib.PatchProcessor]::GetOriginalInstructions([ProcGenGame.WorldGenSimUtil].GetMethod("SaveSim",$f))
-if(@([FlatSpace.Boundary]::Transpiler($ops)).Count-$ops.Count -ne 3){throw "patch"}
+if(@([WorldBackgroundEditor.Boundary]::Transpiler($ops)).Count-$ops.Count -ne 3){throw "patch"}
 [void][Reflection.Assembly]::LoadFrom("$m/Newtonsoft.Json.dll")
 foreach($old in 0,37){
- $o=[Newtonsoft.Json.JsonConvert]::DeserializeObject(('{"Height":'+$old+'}'),[FlatSpace.HeightOptions])
+ $o=[Newtonsoft.Json.JsonConvert]::DeserializeObject(('{"Height":'+$old+'}'),[WorldBackgroundEditor.HeightOptions])
  if(($old -eq 0 -and !$o.UsesBorder) -or ($old -gt 0 -and ($o.Mode -ne 'Fixed' -or $o.FixedHeight -ne $old))){throw 'migration'}
 }
 foreach($case in @(@(0,0,0,10),@(0,12,12,12),@(0,11,14,14),@(0,13,0,13),@(0,20,20,10),@(1,12,12,19),@(6,12,12,14),@(15,12,12,5),@(1024,12,12,1),@(0,12,12,9,3,0),@(0,12,12,15,-3,0),@(0,12,12,10,0,1),@(0,12,12,7,3,1),@(0,12,12,13,-3,1),@(0,0,0,8,2,0),@(0,12,12,1,1024,0),@(0,12,12,19,-1024,1),@(6,12,12,14,7,1))){
 $height,$left,$right,$row,$offset,$basis=$case
-$border=[FlatSpace.Boundary]::BorderRow(20,20,[Func[int,bool]]{param($i)
+$border=[WorldBackgroundEditor.Boundary]::BorderRow(20,20,[Func[int,bool]]{param($i)
  return ($i%20 -eq 0 -and $i -lt 20*$left) -or ($i%20 -eq 19 -and $i -lt 20*$right) -or $i -eq 399
 })
-$options=[FlatSpace.HeightOptions]::new()
+$options=[WorldBackgroundEditor.HeightOptions]::new()
 if($height){$options.Mode='Fixed';$options.FixedHeight=$height}
 $options.Offset=[int]$offset
 $options.Basis=[int]$basis
 $json=[Newtonsoft.Json.JsonConvert]::SerializeObject($options)
-$options=[Newtonsoft.Json.JsonConvert]::DeserializeObject($json,[FlatSpace.HeightOptions])
+$options=[Newtonsoft.Json.JsonConvert]::DeserializeObject($json,[WorldBackgroundEditor.HeightOptions])
 $options.OnOptionsChanged()
 
 $save=[Klei.WorldDetailSave]::new()
 foreach($x in 0,10){$y=5+$x;foreach($space in 0,1){$c=[Klei.WorldDetailSave+OverworldCell]::new();$c.zoneType=if($space){'Space'}else{'Forest'};$c.poly=[Delaunay.Geo.Polygon]::new([UnityEngine.Rect]::new($x,($space*$y),10,($y+$space*(20-2*$y))));$save.overworldCells.Add($c)}}
-[FlatSpace.Boundary]::Flatten($save,$options,$border)
+[WorldBackgroundEditor.Boundary]::Flatten($save,$options,$border)
 
 foreach($x in 0..19){foreach($y in 0..19){
  $point=[UnityEngine.Vector2]::new($x,$y)
@@ -43,10 +43,10 @@ foreach($x in 0..19){foreach($y in 0..19){
 # Exercise overlays in the same order as the two native zone rasterizers.
 $edits=[Klei.WorldDetailSave]::new()
 $list=$edits.overworldCells
-$list.Add([FlatSpace.BackgroundEdit]::Rectangle('Space',0,0,0,11,11))
+$list.Add([WorldBackgroundEditor.BackgroundEdit]::Rectangle('Space',0,0,0,11,11))
 foreach($zone in 'Sandstone','Forest','FrozenWastes','Ocean','Swamp','Rust','OilField','MagmaCore'){
-    [FlatSpace.BackgroundEdit]::Overlay($list,[FlatSpace.BackgroundEdit]::Rectangle($zone,0,2,3,8,9))
-    [FlatSpace.BackgroundEdit]::Overlay($list,[FlatSpace.BackgroundEdit]::Rectangle('Space',0,5,5,5,5))
+    [WorldBackgroundEditor.BackgroundEdit]::Overlay($list,[WorldBackgroundEditor.BackgroundEdit]::Rectangle($zone,0,2,3,8,9))
+    [WorldBackgroundEditor.BackgroundEdit]::Overlay($list,[WorldBackgroundEditor.BackgroundEdit]::Rectangle('Space',0,5,5,5,5))
     if($list.Count -ne 3){throw 'overlay replacement'}
     foreach($x in 0..11){foreach($y in 0..11){
         $point=[UnityEngine.Vector2]::new($x,$y)
@@ -58,7 +58,7 @@ foreach($zone in 'Sandstone','Forest','FrozenWastes','Ocean','Swamp','Rust','Oil
 }
 '8 biome and removal tests passed'
 
-$picker=[FlatSpace.HeightOptions].Assembly.GetType("FlatSpace.BackgroundPicker")
+$picker=[WorldBackgroundEditor.HeightOptions].Assembly.GetType("WorldBackgroundEditor.BackgroundPicker")
 $search=$picker.GetMethod('SearchEntry',$f)
 foreach($language in 'zh','en'){
     $labels=$picker.GetField($language,$f).GetValue($null)
@@ -75,8 +75,8 @@ foreach($field in 'togglePrefab','toggleContainer','activeFacadeToggles','search
 }
 $record=[FacadeSelectionPanel].GetNestedType('FacadeToggle',$f)
 $boxed=[Activator]::CreateInstance($record)
-$record.GetProperty('id',$f).SetValue($boxed,'FlatSpace_Forest',$null)
-if($record.GetProperty('id',$f).GetValue($boxed) -ne 'FlatSpace_Forest'){throw 'toggle id'}
+$record.GetProperty('id',$f).SetValue($boxed,'WorldBackgroundEditor_Forest',$null)
+if($record.GetProperty('id',$f).GetValue($boxed) -ne 'WorldBackgroundEditor_Forest'){throw 'toggle id'}
 'Native facade fields, toggle binding and 16 localized searches passed'
 
 # Check the actual open-instance delegate against this installation of the game.
@@ -102,11 +102,11 @@ if($searchMethod.GetParameters().Count -ne 1 -or $searchMethod.GetParameters()[0
 'First activation, native reference isolation and search signature passed'
 
 
-$brush=[FlatSpace.BackgroundTool]
+$brush=[WorldBackgroundEditor.BackgroundTool]
 $activation=[HarmonyLib.PatchProcessor]::GetOriginalInstructions($brush.GetMethod("Begin",$f))
 if($activation.operand.Name -contains "CloseCategoryPanel" -or $activation.operand.Name -notcontains "ActivateTool"){throw 'Unexpected brush activation'}
 if([PlanScreen].GetField("ignoreToolChangeMessages",$f).FieldType -ne [int] -or [ProductInfoScreen].GetField("configuring",$f).FieldType -ne [bool]){throw 'Plan menu guard incompatible'}
-if($openOps.operand -notcontains 'FlatSpace_Space' -or $openOps.operand.Name -notcontains 'SoftCloseRecipe'){throw 'Missing shared picker'}
+if($openOps.operand -notcontains 'WorldBackgroundEditor_Space' -or $openOps.operand.Name -notcontains 'SoftCloseRecipe'){throw 'Missing shared picker'}
 foreach($event in 'OnMouseMove','OnLeftClickUp'){
     $ops=[HarmonyLib.PatchProcessor]::GetOriginalInstructions($brush.GetMethod($event,$f))
     if($ops.operand.Name -notcontains 'Preview'){throw "Missing preview $event"}
@@ -125,34 +125,34 @@ $release=[HarmonyLib.PatchProcessor]::GetOriginalInstructions([PlanScreen].GetMe
 if($release.operand.Name -notcontains 'ConsumeIfNotDragging' -or $release.operand.Name -notcontains 'OnUIClear'){throw 'Native right-click changed'}
 'Native right mouse handlers, drag thresholds and menu release guard passed'
 
-$default=[FlatSpace.HeightOptions]::new()
+$default=[WorldBackgroundEditor.HeightOptions]::new()
 if(!$default.FlattenEnabled -or !$default.EditEnabled -or $default.Mode -ne 'Automatic' -or $default.Basis -ne 'Border' -or $default.Offset -ne 0){throw 'Defaults'}
 foreach($mask in 0..3){
     $legacy=@{PaintEnabled=[bool]($mask -band 1);RemoveEnabled=[bool]($mask -band 2)}|ConvertTo-Json
-    $prior=[Newtonsoft.Json.JsonConvert]::DeserializeObject($legacy,[FlatSpace.HeightOptions])
+    $prior=[Newtonsoft.Json.JsonConvert]::DeserializeObject($legacy,[WorldBackgroundEditor.HeightOptions])
     if($prior.EditEnabled -ne ($mask -ne 0)){throw 'Migration'}
     $prior.FlattenEnabled=[bool]($mask -band 1)
     $prior.EditEnabled=[bool]($mask -band 2)
     $prior.Offset=-4
     $prior.OnOptionsChanged()
-    $snapshot=[FlatSpace.HeightOptions].GetField('Current',$f).GetValue($null)
+    $snapshot=[WorldBackgroundEditor.HeightOptions].GetField('Current',$f).GetValue($null)
     $json=[Newtonsoft.Json.JsonConvert]::SerializeObject($snapshot)
     if($json -match 'PaintEnabled|RemoveEnabled'){throw 'Legacy keys'}
-    $check=[Newtonsoft.Json.JsonConvert]::DeserializeObject($json,[FlatSpace.HeightOptions])
+    $check=[Newtonsoft.Json.JsonConvert]::DeserializeObject($json,[WorldBackgroundEditor.HeightOptions])
     if($check.FlattenEnabled -ne $prior.FlattenEnabled -or $check.EditEnabled -ne $prior.EditEnabled -or $check.Offset -ne -4){throw "mask $mask"}
-    if(!$check.FlattenEnabled){[FlatSpace.Boundary]::Apply($null);[FlatSpace.Boundary]::Flatten($null,$check,0)}
+    if(!$check.FlattenEnabled){[WorldBackgroundEditor.Boundary]::Apply($null);[WorldBackgroundEditor.Boundary]::Flatten($null,$check,0)}
     if(!$check.EditEnabled){
-        foreach($zone in 'Forest','Space'){[FlatSpace.BackgroundTool].GetMethod('Begin',$f).Invoke($null,@([ProcGen.SubWorld+ZoneType]$zone))}
+        foreach($zone in 'Forest','Space'){[WorldBackgroundEditor.BackgroundTool].GetMethod('Begin',$f).Invoke($null,@([ProcGen.SubWorld+ZoneType]$zone))}
         foreach($remove in $true,$false){$picker.GetMethod('Open',$f).Invoke($null,@($remove))}
     }
 }
 'Defaults, four legacy combinations and four shared switch combinations passed'
-$color=[FlatSpace.HeightOptions].Assembly.GetType('FlatSpace.NativeOptions').GetMethod('ChoiceColor',$f)
+$color=[WorldBackgroundEditor.HeightOptions].Assembly.GetType('WorldBackgroundEditor.NativeOptions').GetMethod('ChoiceColor',$f)
 if($color.Invoke($null,@($true)) -ne '#A44470' -or $color.Invoke($null,@($false)) -ne '#20222C'){throw 'Selected colors'}
 'Choice colors passed'
 
 
-$gate=[FlatSpace.BackgroundTool].Assembly.GetType('FlatSpace.BackgroundMenu').GetMethod('IsBase',$f)
+$gate=[WorldBackgroundEditor.BackgroundTool].Assembly.GetType('WorldBackgroundEditor.BackgroundMenu').GetMethod('IsBase',$f)
 foreach($category in 'Base','Oxygen','Power','Food','Farming','Plumbing','HVAC','Refining','Medical','Furniture','Equipment','Utilities','Automation','Conveyance','Rocketry','HEP'){
     $id=[HashedString]::new($category)
     foreach($empty in $true,$false){foreach($enabled in $true,$false){
@@ -163,7 +163,7 @@ foreach($category in 'Base','Oxygen','Power','Food','Farming','Plumbing','HVAC',
 if($gate.Invoke($null,@($null,$true,$true))){throw 'No active menu'}
 'Base-only filter passed for 16 categories, search and tool states'
 
-$menu=[FlatSpace.HeightOptions].Assembly.GetType('FlatSpace.BackgroundMenu')
+$menu=[WorldBackgroundEditor.HeightOptions].Assembly.GetType('WorldBackgroundEditor.BackgroundMenu')
 $anchorTest=$menu.GetMethod('UseAnchor',$f)
 foreach($order in @(@('Tile','ExteriorWall','GlassExteriorWall','Ladder'),@('GlassExteriorWall','ExteriorWall','Tile'))){
     $last=''
@@ -172,3 +172,12 @@ foreach($order in @(@('Tile','ExteriorWall','GlassExteriorWall','Ladder'),@('Gla
 }
 if(!$anchorTest.Invoke($null,@('ExteriorWall',$false)) -or ![PlanScreen].GetMethod('SortButtons',$f)){throw 'Wall fallback or sorting'}
 'Glass wall anchor, reversed build order and drywall fallback passed'
+
+$oldEdit=[WorldBackgroundEditor.BackgroundEdit]::Rectangle('Forest',0,2,3,8,9)
+$oldEdit.tags=[TagSet]::new([Tag[]]@([Tag]::new('CSW.FlatSpace.Painted')))
+$compat=[Klei.WorldDetailSave]::new()
+$compat.overworldCells.Add($oldEdit)
+[WorldBackgroundEditor.BackgroundEdit]::Overlay($compat.overworldCells,[WorldBackgroundEditor.BackgroundEdit]::Rectangle('Space',0,2,3,8,9))
+if($compat.overworldCells.Count -ne 1 -or $compat.overworldCells[0].zoneType -ne 'Space'){throw 'Legacy edit tag'}
+if([WorldBackgroundEditor.HeightOptions].Assembly.GetName().Name -ne 'WorldBackgroundEditor'){throw 'Assembly name'}
+'WorldBackgroundEditor assembly and legacy edit marker passed'
