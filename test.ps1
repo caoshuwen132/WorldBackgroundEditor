@@ -483,3 +483,9 @@ $overlap=$gpu.GetMethod('Intersect',$f).Invoke($null,@($frame,$area))
 $dest=$gpu.GetMethod('Relative',$f).Invoke($null,@($overlap,$frame))
 if($dest.x -ne .25 -or $dest.y -ne .25 -or $dest.width -ne .75 -or $dest.height -ne .75){throw 'GPU view transform'}
 'GPU probe validation, resolution fallback, 4 sample images, 5600 cell comparisons and viewport passed'
+$layout=$wall.Assembly.GetType('WorldBackgroundEditor.NativeOptions')
+$footer=$layout.GetField('FooterY',$f).GetRawConstantValue()
+$content=$layout.GetField('ContentY',$f).GetRawConstantValue()
+$height=$layout.GetField('PanelHeight',$f).GetRawConstantValue()
+if($content-196-18 -lt $footer+20+10 -or $footer-20 -lt -$height/2 -or $content+195+23 -gt $height/2){throw 'Settings footer clearance'}
+'Options footer clearance passed'

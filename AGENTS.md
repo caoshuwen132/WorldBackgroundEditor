@@ -1,6 +1,6 @@
 # WorldBackgroundEditor 维护指南
 
-适用于《缺氧》模组「世界背景编辑器」v1.14.1。下文的游戏内部实现以 Windows Steam build 766861 为准。先按任务定位到相关代码。只有接口变化或行为对不上时才需要重新检查游戏程序集。
+适用于《缺氧》模组「世界背景编辑器」v1.14.2。下文的游戏内部实现以 Windows Steam build 766861 为准。先按任务定位到相关代码。只有接口变化或行为对不上时才需要重新检查游戏程序集。
 
 ## 从哪里改
 
@@ -16,6 +16,8 @@
 | 切图与路径 | Wallpaper.Layer、ImagePicker.cs | 两个目录、中文路径、连点、异步加载失败 |
 | 星球与星空 | Wallpaper.Render、Planet、OrbitPlanet | 遮挡、低不透明度、火箭舱和原版恢复 |
 | 地下图层 | Underground.cs、GpuMask.cs、PodVista.cs | 局部刷新、打印舱轮廓、几何回退 |
+
+调整模组选项布局时，同步检查 NativeOptions.cs 的 PanelHeight、ContentY、FooterY 和 test.ps1 的底部间距断言。开启自动拉平并选择自动加减时说明文字最多，检查末行与三个按钮的间距。
 
 ## 编译与测试
 

@@ -49,6 +49,9 @@ static class NativeOptions {
         label.text = text;
         return label;
     }
+    const float PanelHeight=500f;
+    const float FooterY=-PanelHeight/2f+28f;
+    const float ContentY=24f;
     static void PlaceButton(ConfirmDialogScreen dialog, Transform parent, string field, int column, float width) {
         var obj = (GameObject)AccessTools.Field(typeof(ConfirmDialogScreen),field).GetValue(dialog);
         var rect = (RectTransform)obj.transform;
@@ -56,7 +59,7 @@ static class NativeOptions {
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f,.5f);
         var buttonWidth = (width - 20f) / 3f;
         rect.sizeDelta = new Vector2(buttonWidth,40);
-        rect.anchoredPosition = new Vector2(column * (buttonWidth + 10f),-192);
+        rect.anchoredPosition = new Vector2(column * (buttonWidth + 10f),FooterY);
         var fitter = obj.GetComponent<ContentSizeFitter>();
         if (fitter) fitter.enabled = false;
     }
@@ -127,15 +130,15 @@ static class NativeOptions {
         dialog.deactivateOnConfigurableAction=false;
         var area=message.GetComponent<LayoutElement>();
         if(!area) area=message.gameObject.AddComponent<LayoutElement>();
-        area.minHeight=area.preferredHeight=440;
+        area.minHeight=area.preferredHeight=PanelHeight;
         Canvas.ForceUpdateCanvases();
-        var panel=Box(message.transform,"WorldBackgroundEditor",0,0,440,440,null);
+        var panel=Box(message.transform,"WorldBackgroundEditor",0,0,440,PanelHeight,null);
         panel.localScale=Vector3.one * Mathf.Clamp(message.rectTransform.rect.width/440f,.75f,1f);
         RectTransform content=null;
         System.Action render=null;
         render=delegate {
             if(content) {content.gameObject.SetActive(false);Object.Destroy(content.gameObject);}
-            content=Box(panel,"Settings",0,0,440,440,null);
+            content=Box(panel,"Settings",0,ContentY,440,440,null);
             Pair(content,message,195,T("自动拉平背景","Flatten new maps"),opt.FlattenEnabled,delegate(bool on){opt.FlattenEnabled=on;render();});
             Pair(content,message,144,T("建造与拆除背景","Paint & remove"),opt.EditEnabled,delegate(bool on){opt.EditEnabled=on;render();});
             Pair(content,message,93,T("局内背景窗口","Wallpaper panel"),opt.WallpaperPanelEnabled,delegate(bool on){opt.WallpaperPanelEnabled=on;render();});

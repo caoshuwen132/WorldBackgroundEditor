@@ -1,6 +1,6 @@
 # 世界背景编辑器 · World Background Editor
 
-《缺氧》模组 · v1.14.1 · Windows · 最低游戏版本 766861
+《缺氧》模组 · v1.14.2 · Windows · 最低游戏版本 766861
 
 [下载可安装的 ZIP](https://github.com/caoshuwen132/WorldBackgroundEditor/releases/latest/download/WorldBackgroundEditor.zip) · [更新记录](https://github.com/caoshuwen132/WorldBackgroundEditor/releases) · [English](#english) · [AI 与开发者指南](AGENTS.md)
 
