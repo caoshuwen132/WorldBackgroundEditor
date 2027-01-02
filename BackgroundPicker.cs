@@ -25,7 +25,9 @@ namespace WorldBackgroundEditor {
             searchTerms=new string[]{SearchUtil.Canonicalize(zh[i]),SearchUtil.Canonicalize(en[i])}
         };
     }
-    static string Name(int n) { return NativeOptions.T(zh[n],en[n]); }
+    internal static int Count {get{return zones.Length;}}
+    internal static Zone ZoneAt(int n){return zones[n];}
+    internal static string Name(int n) { return NativeOptions.T(zh[n],en[n]); }
     static string Id(int n) { return "WorldBackgroundEditor_"+zones[n]; }
     static T Field<T>(string name) {return (T)AccessTools.Field(typeof(FacadeSelectionPanel),name).GetValue(picker);}
     static void Show(GameObject obj,bool visible) {

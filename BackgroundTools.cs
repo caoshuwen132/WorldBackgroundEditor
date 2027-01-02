@@ -62,9 +62,9 @@ namespace WorldBackgroundEditor {
     }
 
     static readonly System.Reflection.MethodInfo send=AccessTools.Method(typeof(SubworldZoneRenderData),"InitSimZones");
-    static readonly System.Reflection.FieldInfo lookup=AccessTools.Field(typeof(SubworldZoneRenderData),"zoneTextureArrayIndices");
-    static readonly System.Reflection.FieldInfo colours=AccessTools.Field(typeof(SubworldZoneRenderData),"colourTex");
-    static readonly System.Reflection.FieldInfo indices=AccessTools.Field(typeof(SubworldZoneRenderData),"indexTex");
+    internal static readonly System.Reflection.FieldInfo lookup=AccessTools.Field(typeof(SubworldZoneRenderData),"zoneTextureArrayIndices");
+    internal static readonly System.Reflection.FieldInfo colours=AccessTools.Field(typeof(SubworldZoneRenderData),"colourTex");
+    internal static readonly System.Reflection.FieldInfo indices=AccessTools.Field(typeof(SubworldZoneRenderData),"indexTex");
     static byte[] buffer;
     static bool nativeRefresh;
     internal static void Clear(){buffer=null;nativeRefresh=false;}

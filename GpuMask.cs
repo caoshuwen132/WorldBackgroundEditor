@@ -8,7 +8,7 @@ namespace WorldBackgroundEditor {
  // An isolated stencil, never the camera's depth/stencil buffer. The game ships
  // the UI alpha-test variant, so this path needs no external shader bundle.
  internal static class GpuMask {
-    static Material write,erase,paint,display;
+    static Material write,erase,paint,blend,display;
     static Mesh quad;
     static Texture2D zones;
     static Color32[] pixels;
@@ -17,6 +17,10 @@ namespace WorldBackgroundEditor {
     static Rect lastView,lastRect;
     static bool failed,ready,invalid=true;
     static int lastOpacity=-1;
+    static int lastBase=-1;
+    internal static Color Tint(int opacity,bool hide){
+        return new Color(1,1,1,hide?1:opacity*.01f);
+    }
     static readonly Rect unit=new Rect(0,0,1,1);
     static readonly Color32 white=new Color32(255,255,255,255);
 
@@ -52,6 +56,9 @@ namespace WorldBackgroundEditor {
         write=Pass(shader,1,false);
         erase=Pass(shader,0,false);
         paint=Pass(shader,1,true);
+        blend=Pass(shader,1,true);
+        // Keep the opaque base alpha intact during image and shadow blending.
+        blend.SetInt("_ColorMask",14); // RGB
         display=new Material(sprite);
         display.renderQueue=Underground.Queue;
         quad=new Mesh();
@@ -151,19 +158,30 @@ namespace WorldBackgroundEditor {
         if(bounds.width>0 && bounds.height>0 && bounds.Overlaps(view))
             Blit(erase,mask,Relative(bounds,view),unit);
     }
-    static void Compose(Texture2D image,Rect world,Rect view,Rect rect,List<Rect> edges){
+    static void Compose(Texture2D image,Rect world,Rect view,Rect rect,List<Rect> edges,ImageSettings opt){
         var prior=RenderTexture.active;bool srgb=GL.sRGBWrite;
         GL.PushMatrix();
         try {
             Begin(output);
-            var area=Intersect(Intersect(world,view),rect);
+            var visible=Intersect(world,view);
+            var picture=Intersect(visible,rect);
+            var area=opt.Solid?visible:picture;
             if(area.width<=0 || area.height<=0) return;
             Rect dest=Relative(area,view);
             Blit(write,zones,dest,Relative(area,world));
             PodVista.Punch(view);
-            Blit(paint,image,dest,Relative(area,rect));
+            if(opt.Solid){
+                paint.color=opt.BaseColor();
+                try {Blit(paint,Texture2D.whiteTexture,dest,unit);}
+                finally {paint.color=Color.white;}
+                if(image && picture.width>0 && picture.height>0){
+                    blend.color=new Color(1,1,1,opt.Opacity*.01f);
+                    try {Blit(blend,image,Relative(picture,view),Relative(picture,rect));}
+                    finally {blend.color=Color.white;}
+                }
+            } else Blit(paint,image,dest,Relative(area,rect));
             if(edges.Count==0) return;
-            Bind(paint,Texture2D.whiteTexture);
+            Bind(opt.Solid?blend:paint,Texture2D.whiteTexture);
             GL.Begin(GL.QUADS);
             try {
                 GL.TexCoord2(.5f,.5f);
@@ -186,11 +204,11 @@ namespace WorldBackgroundEditor {
     }
     static readonly List<Rect> edges=new List<Rect>();
     static bool announced;
-    internal static bool TryDraw(Wallpaper.Layer layer,Camera camera,int drawLayer,Rect world,Rect view,Rect r,
+    internal static bool TryDraw(Wallpaper.Layer layer,Texture2D image,Camera camera,int drawLayer,Rect world,Rect view,Rect r,
         List<Rect> terrain,ProcGen.SubWorld.ZoneType[] cells,bool dirty){
         if(failed) return false;
         // A second blend of translucent pixels would premultiply the alpha twice.
-        if(!layer.Opaque){Fallback("image may have transparency");return false;}
+        if(image && !layer.Opaque){Fallback("image may have transparency");return false;}
         try {
             int w=camera.pixelWidth,h=camera.pixelHeight;
             // The base camera supplies projection, but TerrainBG dispatches the
@@ -217,14 +235,19 @@ namespace WorldBackgroundEditor {
                         edges.Add(new Rect(row.x,row.yMax-Underground.FadeDepth,row.width,Underground.FadeDepth));
                 }
             }
-            if(invalid || dirty || lastImage!=layer.Image || view!=lastView || r!=lastRect){
-                Compose(layer.Image,world,view,r,edges);
-                lastImage=layer.Image;lastRect=r;lastView=view;invalid=false;
+            int baseRGB=layer.Options.Solid?layer.Options.BaseRGB:-1;
+            bool opacityChanged=lastOpacity!=layer.Options.Opacity;
+            bool baseChanged=baseRGB!=lastBase;
+            if(invalid || dirty || !object.ReferenceEquals(lastImage,image) || view!=lastView || r!=lastRect ||
+                baseChanged || (baseRGB>=0 && opacityChanged)){
+                Compose(image,world,view,r,edges,layer.Options);
+                lastImage=image;lastRect=r;lastView=view;invalid=false;
             }
             if(display.mainTexture!=output) display.mainTexture=output;
-            if(lastOpacity!=layer.Options.Opacity){
+            if(opacityChanged || baseChanged){
                 lastOpacity=layer.Options.Opacity;
-                display.color=new Color(1,1,1,lastOpacity*.01f);
+                lastBase=baseRGB;
+                display.color=Tint(lastOpacity,layer.Options.Solid);
             }
             var pos=new Vector3(view.x,view.y,Grid.GetLayerZ(Grid.SceneLayer.Background)-.001f);
             var transform=Matrix4x4.TRS(pos,Quaternion.identity,new Vector3(view.width,view.height,1));
@@ -257,11 +280,12 @@ namespace WorldBackgroundEditor {
         if(write) Obj.Destroy(write);
         if(erase) Obj.Destroy(erase);
         if(paint) Obj.Destroy(paint);
+        if(blend) Obj.Destroy(blend);
         if(display) Obj.Destroy(display);
         if(quad) Obj.Destroy(quad);
         if(zones) Obj.Destroy(zones);
-        write=erase=paint=display=null;quad=null;zones=null;pixels=null;
-        lastOpacity=-1;reported=null;edges.Clear();announced=failed=ready=false;
+        write=erase=paint=blend=display=null;quad=null;zones=null;pixels=null;
+        lastOpacity=lastBase=-1;reported=null;edges.Clear();announced=failed=ready=false;
     }
  }
 }

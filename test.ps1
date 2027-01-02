@@ -1,4 +1,4 @@
-﻿$m=if ($env:ONI_MANAGED) { $env:ONI_MANAGED } else { 'E:\SteamLibrary\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed' }
+$m=if ($env:ONI_MANAGED) { $env:ONI_MANAGED } else { 'E:\SteamLibrary\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed' }
 $a=[Reflection.Assembly]::LoadFrom("$m/Assembly-CSharp.dll")
 $b=[Reflection.Assembly]::LoadFrom("$m/Assembly-CSharp-firstpass.dll")
 $f=62
@@ -236,6 +236,21 @@ foreach($view in $skyRect,([UnityEngine.Rect]::new(0,150,100,180))){
 'Star extent and above-map coverage passed'
 
 $under=$wall.Assembly.GetType('WorldBackgroundEditor.Underground')
+$picture=$under.GetMethod('HasPicture',$f)
+$combo=[WorldBackgroundEditor.ImageSettings]::new()
+foreach($base in $true,$false){
+ $combo.HideBiomes=$base
+ foreach($enabled in $true,$false){
+  $combo.Enabled=$enabled
+  foreach($loaded in $true,$false){
+   foreach($alpha in 0,25,100){
+    $combo.Opacity=$alpha
+    if($picture.Invoke($null,@($combo,$loaded)) -ne ($enabled -and $loaded -and $alpha -gt 0)){throw 'Independent underground image'}
+   }
+  }
+ }
+}
+'Independent image and base settings passed'
 $rows=$under.GetMethod('Rows',$f)
 $zones=[ProcGen.SubWorld+ZoneType[]]::new(24)
 $spans=[Collections.Generic.List[UnityEngine.Rect]]::new()
@@ -299,10 +314,165 @@ if($values[0] -ne 155 -or $values[4] -ne 255 -or $values[5] -ne 255 -or ($values
 "Edge transitions passed: $values"
 $vistaPatch=$wall.Assembly.GetType('WorldBackgroundEditor.PodVista')
 if(![Vista].GetMethod('OnSpawn',$f) -or [Vista].GetField('vistaLayers',$f).FieldType -ne $vistaPatch.GetMethod('Postfix',$f).GetParameters()[1].ParameterType){throw 'Vista hook'}
+$mode=$vistaPatch.GetMethod('Resolve',$f)
+foreach($drawing in $true,$false){
+ if($mode.Invoke($null,@($drawing,$true)).ToString() -ne 'Hidden'){throw 'Pod off must not depend on wallpaper'}
+ $expectedMode=if($drawing){'Masked'}else{'Native'}
+ if($mode.Invoke($null,@($drawing,$false)).ToString() -ne $expectedMode){throw 'Pod on mode'}
+}
+$outline=$vistaPatch.GetMethod('OutlineMask',$f)
+foreach($alpha in $true,$false){
+ $src=[UnityEngine.Color32[]]::new(16)
+ if(!$alpha){for($i=0;$i -lt 16;$i++){$src[$i]=[UnityEngine.Color32]::new(0,0,0,255)}}
+ $src[0]=[UnityEngine.Color32]::new(255,255,255,255)
+ $mask=$outline.Invoke($null,@($src,4,4))
+ if($mask.Length -ne 100 -or !$mask[3].a -or !$mask[30].a -or !$mask[36].a -or $mask[37].a -or $mask[0].a){throw 'Pod border dilation'}
+ $spans=[Collections.Generic.List[UnityEngine.Rect]]::new()
+ $vistaPatch.GetMethod('Raster',$f).Invoke($null,@($mask,10,10,$spans))
+ if(!$spans.Count){throw 'Missing geometry outline'}
+}
+'Pod scenery modes and outline masks passed'
 $oldImage=[Newtonsoft.Json.JsonConvert]::DeserializeObject('{"Enabled":true}',[WorldBackgroundEditor.ImageSettings])
+if($oldImage.HideBiomes){throw "Biome migration"}
+if($oldImage.BaseRGB -ne 0x433523){throw 'Sand default'}
+$native=$wall.Assembly.GetType('WorldBackgroundEditor.BiomeBackdrop')
+$back=$native.GetMethod('Transpiler',$f).Invoke($null,$argsSky)
+$draws=@($back|Where-Object {$_.operand.Name -eq 'DrawWorld'})
+if($draws.Count -ne 1 -or @($back|Where-Object {$_.operand.Name -eq 'DrawStars'}).Count -ne 1){throw 'Native world draw alongside stars'}
+$pickerType=$wall.Assembly.GetType('WorldBackgroundEditor.BackgroundPicker')
+$types=$pickerType.GetField('zones',$f).GetValue($null)
+if($types.Length -ne 8 -or $oldImage.BiomePreset -ne -1){throw 'Native preset migration'}
+$oldImage.HideBiomes=$true
+foreach($n in 0..7){
+ $oldImage.BiomePreset=$n
+ $oldImage.Clamp()
+ if($oldImage.GetType().GetProperty('Solid',$f).GetValue($oldImage)){throw 'Solid layer covers native biome'}
+ $zonesCopy=[ProcGen.SubWorld+ZoneType[]]@('Forest','Space','Sandstone','RocketInterior','Forest')
+ $targets=[Collections.Generic.List[int]]::new()
+ $origins=[Collections.Generic.Dictionary[ProcGen.SubWorld+ZoneType,byte]]::new()
+ $map=[byte[]]::new(15)
+ $map[7]=5
+ $zonesCopy[2]=$types[$n]
+ $native.GetMethod('Scan',$f).Invoke($null,@($map,$zonesCopy,5,1,0,3,1,$targets,$origins))
+ if($targets.Count -ne 1 -or $targets[0] -ne 6 -or $origins[$types[$n]] -ne 5 -or $zonesCopy[2] -ne $types[$n]){throw 'Native biome target scan'}
+}
+$oldImage.BiomePreset=88
+$oldImage.Clamp()
+if($oldImage.BiomePreset -ne -1){throw 'Invalid preset'}
+'Eight biome textures, draw binding and protected regions passed'
+$tintSettings=[WorldBackgroundEditor.ImageSettings]::new()
+$tintSettings.HideBiomes=$true
+$stored=$tintSettings.GetType().GetProperty('StoredColor',$f)
+$stored.SetValue($tintSettings,0x123456)
+foreach($n in 0..7){
+ $tintSettings.BiomePreset=$n
+ if($stored.GetValue($tintSettings) -ne -1){throw 'Expected native tint'}
+ $stored.SetValue($tintSettings,[int](0x102030+$n))
+}
+$tintCopy=$tintSettings.GetType().GetMethod('Snapshot',$f).Invoke($tintSettings,$null)
+$stored.SetValue($tintSettings,-1)
+if($tintCopy.BiomeTints[7] -ne 0x102037){throw 'Tint snapshot aliased'}
+$tintReload=[Newtonsoft.Json.JsonConvert]::DeserializeObject([Newtonsoft.Json.JsonConvert]::SerializeObject($tintSettings),[WorldBackgroundEditor.ImageSettings])
+$tintReload.Clamp()
+if($tintReload.BiomeTints[7] -ne -1 -or $tintReload.BaseRGB -ne 0x123456){throw 'Reset crossed into solid color'}
+foreach($n in 0..6){if($tintReload.BiomeTints[$n] -ne (0x102030+$n)){throw 'Tint persistence'}}
+$hasBase=$tintReload.GetType().GetProperty('Tinted',$f)
+$overlayColor=$tintReload.GetType().GetMethod('BaseColor',$f)
+$grade=$wall.Assembly.GetType('WorldBackgroundEditor.BiomeColor').GetMethod('Grade',$f)
+$sourcePixels=[UnityEngine.Color32[]]::new(256)
+$destPixels=[UnityEngine.Color32[]]::new(256)
+foreach($i in 0..255){$sourcePixels[$i]=[UnityEngine.Color32]::new($i,(255-$i),(($i*7)%256),$i)}
+foreach($target in 0,0xffffff,0xff0000,0x00ff00,0x0000ff,0x95724d){
+ foreach($amount in 0,48,100){
+  $grade.Invoke($null,@($sourcePixels,$destPixels,$target,$amount))
+  foreach($i in 0..255){
+   $a=$sourcePixels[$i];$b=$destPixels[$i]
+   $delta=30*($a.r-$b.r)+59*($a.g-$b.g)+11*($a.b-$b.b)
+   if([Math]::Abs($delta) -gt 150 -or $a.a -ne $b.a){throw 'Lost luma or alpha'}
+   if(!$amount -and ($a.r -ne $b.r -or $a.g -ne $b.g -or $a.b -ne $b.b)){throw 'Zero strength changed RGB'}
+  }
+ }
+}
+$edgeIDs=[byte[]]@(255,0,7,3,5,0)
+$native.GetMethod('Scan',$f).Invoke($null,@($edgeIDs,[ProcGen.SubWorld+ZoneType[]]@('Forest','Forest'),2,0,0,2,1,$targets,$origins))
+if($targets.Count -ne 1 -or $targets[0] -ne 3 -or $origins.Count -ne 1 -or $origins[$types[1]] -ne 5){throw 'Sky texel or stale target'}
+$cacheType=$wall.Assembly.GetType('WorldBackgroundEditor.BiomeColor+Slices')
+$cache=$cacheType.GetConstructor($f,$null,[type[]]@([int]),$null).Invoke([object[]]@(11))
+$matchTint=$cacheType.GetMethod('Matches',$f)
+$markTint=$cacheType.GetMethod('Mark',$f)
+$cacheType.GetMethod('Store',$f).Invoke($cache,@(5,$sourcePixels))
+$markTint.Invoke($cache,@(5,0,48))
+$markTint.Invoke($cache,@(7,0xffffff,100))
+if(!$matchTint.Invoke($cache,@(5,0,48)) -or $matchTint.Invoke($cache,@(5,0,0)) -or $matchTint.Invoke($cache,@(5,1,48)) -or $matchTint.Invoke($cache,@(4,0,48))){throw 'Tint key mismatch'}
+$markTint.Invoke($cache,@(5,0xff0000,48))
+if($matchTint.Invoke($cache,@(5,0,48)) -or !$matchTint.Invoke($cache,@(7,0xffffff,100)) -or ![object]::ReferenceEquals($cacheType.GetMethod('Get',$f).Invoke($cache,@(5)),$sourcePixels)){throw 'Shared texture slot'}
+$retryType=$wall.Assembly.GetType('WorldBackgroundEditor.RenderRetry')
+$retry=[Activator]::CreateInstance($retryType,$true)
+$ready=$retryType.GetMethod('Ready',$f)
+[float]$now=10
+foreach($delay in 1,2,4,8,16,30,30){
+ $retryType.GetMethod('Fail',$f).Invoke($retry,@($now))
+ $now+=$delay
+ if($ready.Invoke($retry,@([float]($now-.1))) -or !$ready.Invoke($retry,@($now))){throw 'Render retry interval'}
+}
+$retryType.GetMethod('Reset',$f).Invoke($retry,$null)
+if(!$ready.Invoke($retry,@([float]0))){throw 'Render retry reset'}
+'Cached texture slots, terrain scan and render retries passed'
+'4608 luma and alpha samples plus sky edge passed'
+$tintReload.Enabled=$false
+$tintReload.Opacity=0
+if($hasBase.GetValue($tintReload)){throw 'Reset must remove tint'}
+foreach($n in 0..7){
+ $tintReload.BiomePreset=$n
+ $stored.SetValue($tintReload,0xff0000)
+ $red=$overlayColor.Invoke($tintReload,$null)
+ $stored.SetValue($tintReload,0x0000ff)
+ $blue=$overlayColor.Invoke($tintReload,$null)
+ if(!$hasBase.GetValue($tintReload) -or $red.r -ne 1 -or $blue.b -ne 1 -or $blue.r -ne 0 -or $blue.a -ne 1){throw 'Live biome tint'}
+}
+$tintReload.BiomePreset=-1
+if($overlayColor.Invoke($tintReload,$null).a -ne 1){throw 'Solid alpha'}
+'Independent biome tints, reset and snapshot passed'
+$strength=$tintReload.GetType().GetProperty('Strength',$f)
+foreach($n in 0..7){
+ $tintReload.BiomePreset=$n
+ if($strength.GetValue($tintReload) -ne 48){throw 'Initial tint strength'}
+ $strength.SetValue($tintReload,[int]($n*15))
+ if($hasBase.GetValue($tintReload) -ne ($n -gt 0)){throw 'Zero tint bypass'}
+ $a=$strength.GetValue($tintReload)/100.0
+ if([math]::Abs($a-[math]::Min(1.0,$n*0.15)) -gt 0.0001){throw 'Tint amount'}
+}
+$strengthCopy=$tintReload.GetType().GetMethod('Snapshot',$f).Invoke($tintReload,$null)
+$strength.SetValue($tintReload,1)
+$strengthSaved=[Newtonsoft.Json.JsonConvert]::DeserializeObject([Newtonsoft.Json.JsonConvert]::SerializeObject($strengthCopy),[WorldBackgroundEditor.ImageSettings])
+if(($strengthSaved.TintStrengths -join ',') -ne '0,15,30,45,60,75,90,100'){throw 'Per-preset strength persistence'}
+'Separate tint strengths passed'
+$oldImage.BaseRGB=0x123456
+$oldImage.HideBiomes=$true
 if($oldImage.CoverPodVista){throw 'Vista migration'}
 $oldImage.CoverPodVista=$true
 $roundtrip=[Newtonsoft.Json.JsonConvert]::DeserializeObject([Newtonsoft.Json.JsonConvert]::SerializeObject($oldImage),[WorldBackgroundEditor.ImageSettings])
+if($roundtrip.BaseRGB -ne 0x123456){throw 'Base color persistence'}
+$palette=$wall.Assembly.GetType('WorldBackgroundEditor.ColorPalette')
+$decode=$palette.GetMethod('Decode',$f)
+$encode=$palette.GetMethod('RGB',$f)
+foreach($sample in @(0,0xffffff,0x808080,0x806c50,0x4f5027,0xff0000,0xff00,255,0x00ffff,0xff00ff,0xffff00,0xfefeff)){
+ $channels=[object[]]@($sample,[single]0.4,[single]0.7,[single]0)
+ $decode.Invoke($null,$channels)
+ $result=$encode.Invoke($null,[object[]]@($channels[1],$channels[2],$channels[3]))
+ if($result -ne $sample){throw "HSL round trip failed for $sample"}
+ if($sample -in 0,0xffffff -and $channels[2] -ne [single]0.7){throw 'Lost saturation at lightness endpoint'}
+}
+'HSL palette round trips passed'
+$setChannel=$roundtrip.GetType().GetMethod('SetChannel',$f)
+foreach($case in @(@(16,255,0xff3456),@(8,0,0xff0056),@(0,127,0xff007f))){
+ $setChannel.Invoke($roundtrip,@($case[0],$case[1]))
+ if($roundtrip.BaseRGB -ne $case[2]){throw 'Live RGB channel update'}
+}
+$roundtrip.BaseRGB=-1
+$roundtrip.Clamp()
+if($roundtrip.BaseRGB -ne 0x433523){throw 'Invalid base color'}
+if(!$roundtrip.HideBiomes){throw "Biome persistence"}
 if(!$roundtrip.CoverPodVista){throw 'Vista setting'}
 'Pod vista binding, default and persistence passed'
 $podType=$wall.Assembly.GetType('WorldBackgroundEditor.PodVista')
@@ -332,6 +502,13 @@ foreach($layer in $space,$ground){
  if($settings.Opacity -ne $expected){throw 'Reset opacity'}
 }
 'Layer defaults and opacity reset passed'
+$defaults=$lt.GetMethod('Defaults',$f)
+$fresh=$defaults.Invoke($ground,$null)
+if(!$fresh.Enabled -or $fresh.File -ne 'sample/Grotto.png' -or $fresh.Map -or $fresh.Zoom -ne 100 -or $fresh.X -ne 0 -or $fresh.Y -ne 0 -or $fresh.Opacity -ne 25 -or $fresh.CoverPodVista){throw 'Underground image defaults'}
+if(!$fresh.HideBiomes -or $fresh.BiomePreset -ne 1 -or $types[$fresh.BiomePreset].ToString() -ne 'Forest' -or $fresh.TintStrengths[1] -ne 48 -or $fresh.BiomeTints[1] -ne -1){throw 'Forest preset defaults'}
+$skyDefaults=$defaults.Invoke($space,$null)
+if($skyDefaults.HideBiomes -or $skyDefaults.BiomePreset -ne -1 -or $skyDefaults.Opacity -ne 100){throw 'Space default changed'}
+'Native forest and Bell Ferns defaults passed'
 $planet=$wall.GetNestedType('Planet',$f).GetMethod('Transpiler',$f)
 $ops=[HarmonyLib.PatchProcessor]::GetOriginalInstructions([ParallaxBackgroundObject].GetMethod('LateUpdate',$f))
 $before=@($ops|ForEach-Object { $_.operand })
@@ -449,6 +626,14 @@ foreach($fieldName in 'zoneTextureArrayIndices','colourTex','indexTex'){
 }
 'Native texture and optional patch bindings passed'
 $gpu=$wall.Assembly.GetType('WorldBackgroundEditor.GpuMask')
+foreach($value in 0,25,100){
+ $hidden=$gpu.GetMethod("Tint",$f).Invoke($null,@($value,$true))
+ $shown=$gpu.GetMethod("Tint",$f).Invoke($null,@($value,$false))
+ if($hidden.a -ne 1 -or $shown.a -ne $value/100.0){throw "Biome alpha"}
+ foreach($channel in "r","g","b"){
+  if($hidden.$channel -ne 1 -or $shown.$channel -ne 1){throw "Biome tint"}
+ }
+}
 $probe=$gpu.GetMethod('ProbeOK',$f)
 $colors=[UnityEngine.Color32[]]::new(64)
 $colors[9]=[UnityEngine.Color32]::new(255,0,0,255)

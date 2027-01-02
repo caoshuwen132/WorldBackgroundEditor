@@ -12,11 +12,56 @@ namespace WorldBackgroundEditor {
  public sealed class ImageSettings {
     public string File="sample/Rings.png";
     public string ImageDirectory;
-    public bool Enabled, Map, CoverPodVista, CoverPlanet;
+    public bool Enabled, Map, CoverPodVista, CoverPlanet, HideBiomes;
+    internal const int Sand=0x433523;
+    public int BiomePreset=-1;
+    internal bool Solid {get{return HideBiomes && BiomePreset<0;}}
+    public int[] TintStrengths={48,48,48,48,48,48,48,48};
+    internal int Strength {
+        get{return BiomePreset<0?48:TintStrengths[BiomePreset];}
+        set{if(BiomePreset>=0) TintStrengths[BiomePreset]=Math.Max(0,Math.Min(100,value));}
+    }
+    internal bool Tinted {get{return HideBiomes && BiomePreset>=0 && StoredColor>=0 && Strength>0;}}
+    // Native tint belongs to the back-wall texture, never the rectangular wallpaper mask.
+    public int BaseRGB=Sand;
+    public int[] BiomeTints={-1,-1,-1,-1,-1,-1,-1,-1};
+    internal int StoredColor {
+        get{return BiomePreset<0?BaseRGB:BiomeTints[BiomePreset];}
+        set{if(BiomePreset<0) BaseRGB=value;else BiomeTints[BiomePreset]=value;}
+    }
+    internal int CurrentRGB {
+        get{return StoredColor<0?BiomeBackdrop.OriginalRGB(BiomePreset):StoredColor;}
+    }
+    internal void SetChannel(int shift,int value){
+        StoredColor=(CurrentRGB & ~(255<<shift)) | (Math.Max(0,Math.Min(255,value))<<shift);
+    }
+    internal Color BaseColor(){
+        int rgb=CurrentRGB;
+        return new Color((rgb>>16&255)/255f,(rgb>>8&255)/255f,(rgb&255)/255f,1);
+    }
     public int Zoom=100, X, Y, Opacity=100;
-    internal ImageSettings Snapshot(){return (ImageSettings)MemberwiseClone();}
+    internal ImageSettings Snapshot(){
+        var copy=(ImageSettings)MemberwiseClone();
+        copy.BiomeTints=(int[])BiomeTints.Clone();
+        copy.TintStrengths=(int[])TintStrengths.Clone();
+        return copy;
+    }
     public void Reset() {Zoom=100; X=Y=0; Opacity=100;}
     public void Clamp() {
+        if(TintStrengths==null || TintStrengths.Length!=BackgroundPicker.Count){
+            var old=TintStrengths;
+            TintStrengths=new int[BackgroundPicker.Count];
+            for(int i=0;i<TintStrengths.Length;i++) TintStrengths[i]=old!=null && i<old.Length?old[i]:48;
+        }
+        for(int i=0;i<TintStrengths.Length;i++) TintStrengths[i]=Math.Max(0,Math.Min(100,TintStrengths[i]));
+        if(BiomeTints==null || BiomeTints.Length!=BackgroundPicker.Count){
+            int[] old=BiomeTints;
+            BiomeTints=new int[BackgroundPicker.Count];
+            for(int i=0;i<BiomeTints.Length;i++) BiomeTints[i]=old!=null && i<old.Length?old[i]:-1;
+        }
+        for(int i=0;i<BiomeTints.Length;i++) if(BiomeTints[i]<0 || BiomeTints[i]>0xffffff) BiomeTints[i]=-1;
+        if(BiomePreset<0 || BiomePreset>=BackgroundPicker.Count) BiomePreset=-1;
+        if(BaseRGB<0 || BaseRGB>0xffffff) BaseRGB=Sand;
         Zoom=Math.Max(10,Math.Min(400,Zoom));
         X=Math.Max(-100,Math.Min(100,X)); Y=Math.Max(-100,Math.Min(100,Y));
         Opacity=Math.Max(0,Math.Min(100,Opacity));
@@ -68,14 +113,22 @@ namespace WorldBackgroundEditor {
     internal Layer(string pref,string first,string second){
         key=pref;First="sample/"+first+".png";Second="sample/"+second+".png";
         DefaultOpacity=pref==Key?100:25;
-        Options.File=First;Options.Enabled=true;Options.Opacity=DefaultOpacity;
+        Options=Defaults();
+    }
+    internal ImageSettings Defaults(){
+        var settings=new ImageSettings{File=First,Enabled=true,Opacity=DefaultOpacity};
+        if(key==Key+".Ground"){
+            settings.HideBiomes=true;
+            settings.BiomePreset=1; // Forest, using its native tint.
+        }
+        return settings;
     }
     internal void Clear(){
         Cancel();
         if(Image) Obj.Destroy(Image);
         Image=null;loaded=false;Error="";cachedDir=null;Files.Clear();imageId=null;
     }
-    internal ImageSettings Options=new ImageSettings();
+    internal ImageSettings Options;
     internal readonly List<string> Files=new List<string>();
     internal Texture2D Image;
     internal string Error="";
@@ -125,7 +178,7 @@ namespace WorldBackgroundEditor {
         if(loaded) return;
         loaded=true;
         try {
-            Options=JsonConvert.DeserializeObject<ImageSettings>(PlayerPrefs.GetString(key,"")) ?? new ImageSettings{File=First,Enabled=true,Opacity=DefaultOpacity};
+            Options=JsonConvert.DeserializeObject<ImageSettings>(PlayerPrefs.GetString(key,"")) ?? Defaults();
             Options.Clamp();
             if(String.IsNullOrEmpty(Options.File)) Options.File=First;
             if(Options.ImageDirectory==null){

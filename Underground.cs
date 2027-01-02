@@ -12,8 +12,8 @@ namespace WorldBackgroundEditor {
     static Zone[] cells;
     static WorldContainer owner;
     internal const int Queue=2502;
-    static Mesh mesh;
-    static Material material;
+    static Mesh mesh,baseMesh;
+    static Material material,baseMaterial;
     static Rect placement;
     static bool geometryStale=true;
     static bool fullMesh,maskDirty,vistaFailed;
@@ -31,6 +31,7 @@ namespace WorldBackgroundEditor {
     static readonly List<int> indices=new List<int>();
 
     internal static void Clear() {
+        BiomeBackdrop.Clear();
         vistaFailed=false;
         GpuMask.Clear();geometryStale=true;
         BackgroundEdit.Clear();
@@ -38,12 +39,17 @@ namespace WorldBackgroundEditor {
         boundImage=null;opacity=-1;
         firstRow=int.MaxValue;lastRow=int.MinValue;changedRows.Clear();
         if(mesh) Obj.Destroy(mesh);
+        if(baseMesh) Obj.Destroy(baseMesh);
+        baseMesh=null;
         if(material) Obj.Destroy(material);
+        if(baseMaterial) Obj.Destroy(baseMaterial);
+        baseMaterial=null;
         mesh=null;material=null;owner=null;data=null;cells=null;
         clipped.Clear();clippedColors.Clear();
         terrain.Clear();spans.Clear();vertices.Clear();uv.Clear();colors.Clear();indices.Clear();
     }
     internal static void Invalidate(int bottom,int top){
+        BiomeBackdrop.Invalidate();
         // The row just below the edit may gain or lose the space-edge fade.
         firstRow=Math.Min(firstRow,bottom-1);lastRow=Math.Max(lastRow,top);
     }
@@ -179,9 +185,12 @@ namespace WorldBackgroundEditor {
         var field=AccessTools.Field(typeof(TerrainBG),"layer");
         return field!=null && field.FieldType==typeof(int) && AccessTools.Method(typeof(TerrainBG),"LateUpdate")!=null;
     }
+    internal static bool HasPicture(ImageSettings opt,bool loaded){
+        return opt.Enabled && loaded && opt.Opacity>0;
+    }
     static void Postfix(TerrainBG __instance,int ___layer){
         var layer=Wallpaper.Ground;
-        bool visible=layer.Options.Enabled && layer.Image && layer.Options.Opacity>0 && __instance.doDraw;
+        bool visible=(layer.Options.Solid || HasPicture(layer.Options,layer.Image)) && __instance.doDraw;
         if(!vistaFailed){
             try {if(PodVista.Update(visible,layer.Options.CoverPodVista)) maskDirty=true;}
             catch(Exception ex){
@@ -191,7 +200,7 @@ namespace WorldBackgroundEditor {
         }
         if(!visible){GpuMask.Suspend();return;}
         try {Draw(layer,___layer);}
-        catch(Exception ex){PodVista.Clear();cells=null;layer.Options.Enabled=false;layer.Fail(ex);}
+        catch(Exception ex){PodVista.Clear();cells=null;layer.Options.Enabled=false;layer.Options.HideBiomes=false;layer.Fail(ex);}
     }
     static void Draw(Wallpaper.Layer layer,int drawLayer){
         if(!ClusterManager.Instance || !CameraController.Instance) return;
@@ -213,9 +222,10 @@ namespace WorldBackgroundEditor {
         float h=cam.orthographicSize,w=h*cam.aspect;
         var view=new Rect(p.x-w,p.y-h,2*w,2*h);
         var frame=layer.Options.Map?new Rect(o.x,o.y,world.Width,world.Height):view;
-        var r=layer.Options.Placement(frame,layer.Image.width,layer.Image.height);
         var worldRect=new Rect(o.x,o.y,world.Width,world.Height);
-        if(GpuMask.TryDraw(layer,cam,drawLayer,worldRect,view,r,terrain,cells,maskDirty)){
+        var image=HasPicture(layer.Options,layer.Image)?layer.Image:null;
+        var r=image?layer.Options.Placement(frame,image.width,image.height):worldRect;
+        if(GpuMask.TryDraw(layer,image,cam,drawLayer,worldRect,view,r,terrain,cells,maskDirty)){
             maskDirty=false;geometryStale=true;return;
         }
         bool dirty=maskDirty || !mesh || geometryStale;
@@ -232,15 +242,39 @@ namespace WorldBackgroundEditor {
             boundImage=null;opacity=-1;
         }
         bool full=Covers(r,frame);
-        if(dirty){BuildMask();maskDirty=false;geometryStale=false;}
+        if(dirty){
+            if(baseMesh){Obj.Destroy(baseMesh);baseMesh=null;}
+            BuildMask();maskDirty=false;geometryStale=false;}
         if(dirty || placement!=r || full!=fullMesh) Remap(r,full,dirty);
         if(mesh.vertexCount==0) return;
-        if(boundImage!=layer.Image){boundImage=layer.Image;material.mainTexture=boundImage;}
+        if(boundImage!=image){boundImage=image;material.mainTexture=boundImage;}
         if(opacity!=layer.Options.Opacity){
             opacity=layer.Options.Opacity;material.color=new Color(1,1,1,opacity*.01f);
         }
         float z=Grid.GetLayerZ(Grid.SceneLayer.Background)-.001f;
-        Graphics.DrawMesh(mesh,new Vector3(0,0,z),Quaternion.identity,material,drawLayer);
+        var pos=new Vector3(0,0,z);
+        // Only a cropped image needs a separate, unclipped underground mesh.
+        bool backing=layer.Options.Solid && (!image || !full || !layer.Opaque || opacity<100);
+        int queue=backing?Queue+1:Queue;
+        if(material.renderQueue!=queue) material.renderQueue=queue;
+        if(backing){
+            if(!baseMaterial){
+                baseMaterial=new Material(material.shader);
+                baseMaterial.mainTexture=Texture2D.whiteTexture;
+                baseMaterial.renderQueue=Queue;
+            }
+            baseMaterial.color=layer.Options.BaseColor();
+            if(!full && !baseMesh){
+                baseMesh=new Mesh();
+                baseMesh.indexFormat=mesh.indexFormat;
+                baseMesh.SetVertices(vertices);
+                baseMesh.SetColors(colors);
+                baseMesh.SetUVs(0,uv);
+                baseMesh.SetTriangles(indices,0);
+            }
+            Graphics.DrawMesh(full?mesh:baseMesh,pos,Quaternion.identity,baseMaterial,drawLayer);
+        }
+        if(image) Graphics.DrawMesh(mesh,pos,Quaternion.identity,material,drawLayer);
     }
  }
 }

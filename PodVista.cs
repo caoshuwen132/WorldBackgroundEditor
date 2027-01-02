@@ -15,6 +15,39 @@ namespace WorldBackgroundEditor {
         internal readonly List<Rect> runs=new List<Rect>();
         internal bool visible;
     }
+    // The vanilla outline extends outside the fill sprite. Grow the silhouette
+    // locally, including concavities, rather than scaling the entire sprite.
+    internal const int Margin=3;
+    internal static Color32[] OutlineMask(Color32[] src,int w,int h){
+        bool alpha=false;
+        foreach(var p in src) if(p.a<32){alpha=true;break;}
+        int stride=w+2*Margin;
+        var dst=new Color32[stride*(h+2*Margin)];
+        var white=new Color32(255,255,255,255);
+        // Read only the source so newly added pixels cannot spread recursively.
+        for(int y=0;y<h;y++) for(int x=0;x<w;x++){
+            int i=y*w+x;
+            if(!Inside(src[i],alpha)) continue;
+            int center=(y+Margin)*stride+x+Margin;
+            dst[center]=white;
+            if(x>0 && x<w-1 && y>0 && y<h-1 &&
+                Inside(src[i-1],alpha) && Inside(src[i+1],alpha) &&
+                Inside(src[i-w],alpha) && Inside(src[i+w],alpha)) continue;
+            for(int dy=-Margin;dy<=Margin;dy++) for(int dx=-Margin;dx<=Margin;dx++)
+                if(dx*dx+dy*dy<=Margin*Margin) dst[center+dy*stride+dx]=white;
+        }
+        return dst;
+    }
+    static bool Inside(Color32 p,bool alpha){return alpha?p.a>=32:p.r>=128;}
+    static Bounds ProtectedBounds(Bounds original,Texture2D mask){
+        if(mask){
+            var size=original.size;
+            size.x*=mask.width/(float)(mask.width-2*Margin);
+            size.y*=mask.height/(float)(mask.height-2*Margin);
+            original.size=size;
+        }
+        return original;
+    }
     static readonly List<Entry> entries=new List<Entry>();
     static bool active,dirty,covered;
     static readonly List<SpriteRenderer> hidden=new List<SpriteRenderer>();
@@ -39,10 +72,11 @@ namespace WorldBackgroundEditor {
     }
     static void Postfix(Vista __instance,VistaLayers ___vistaLayers){
         if(!___vistaLayers || !__instance.anchorToPrintingPod) return;
-        Track(___vistaLayers.mask);
+        Track(___vistaLayers);
         if(covered) HideVista(___vistaLayers);
     }
-    static void Track(SpriteRenderer renderer){
+    static void Track(VistaLayers vista){
+        var renderer=vista.mask;
         if(!renderer) return;
         foreach(var e in entries) if(e.renderer==renderer) return;
         entries.Add(new Entry{renderer=renderer});
@@ -63,13 +97,12 @@ namespace WorldBackgroundEditor {
             RenderTexture.active=rt;
             copy=new Texture2D(w,h,TextureFormat.RGBA32,false);
             copy.ReadPixels(new Rect(0,0,w,h),0,0,false);
-            var pixels=copy.GetPixels32();
+            var pixels=OutlineMask(copy.GetPixels32(),w,h);
+            w+=2*Margin;h+=2*Margin;
             Raster(pixels,w,h,entry.runs);
             if(entry.runs.Count==0) return;
-            bool alpha=false;
-            foreach(var pixel in pixels) if(pixel.a<32){alpha=true;break;}
-            for(int i=0;i<pixels.Length;i++)
-                pixels[i]=(alpha?pixels[i].a>=32:pixels[i].r>=128)?new Color32(255,255,255,255):default(Color32);
+            Obj.Destroy(copy);
+            copy=new Texture2D(w,h,TextureFormat.RGBA32,false);
             copy.SetPixels32(pixels);copy.filterMode=FilterMode.Point;copy.wrapMode=TextureWrapMode.Clamp;
             copy.Apply(false,true);
             entry.gpu=copy;copy=null;
@@ -108,18 +141,24 @@ namespace WorldBackgroundEditor {
             }
         }
     }
+    internal enum Mode { Native, Masked, Hidden }
+    internal static Mode Resolve(bool drawing,bool off){
+        return off?Mode.Hidden:drawing?Mode.Masked:Mode.Native;
+    }
     internal static bool Update(bool visible,bool cover){
-        bool keep=visible && !cover;
-        bool hide=visible && cover;
+        var mode=Resolve(visible,cover);
+        bool keep=mode==Mode.Masked;
+        bool hide=mode==Mode.Hidden;
         if(keep!=active || hide!=covered){
             if(covered) Restore();
             covered=hide;
             active=keep;dirty=true;
-            if(visible){
+
+            if(keep || hide){
                 foreach(var v in Obj.FindObjectsByType<VistaLayers>(FindObjectsSortMode.None)){
                     var parent=v.GetComponentInParent<Vista>();
                     if(parent && !parent.anchorToPrintingPod) continue;
-                    Track(v.mask);
+                    Track(v);
                     if(hide) HideVista(v);
                 }
                 Debug.Log("[WorldBackgroundEditor] Pod vista masks: "+entries.Count+" hidden sprites: "+hidden.Count);
@@ -132,6 +171,7 @@ namespace WorldBackgroundEditor {
             bool show=sr.gameObject.activeInHierarchy && sr.sprite;
             if(show!=e.visible){dirty=true;e.visible=show;}
             if(!show) continue;
+
             if(sr.sprite!=e.sprite){
                 e.sprite=sr.sprite;dirty=true;
                 if(e.gpu) Obj.Destroy(e.gpu);
@@ -139,9 +179,10 @@ namespace WorldBackgroundEditor {
                 try {Read(e.sprite,e);}
                 catch(Exception ex){e.runs.Clear();Debug.LogWarning("[WorldBackgroundEditor] Vista mask: "+ex.Message);}
                 if(e.runs.Count==0) e.runs.Add(new Rect(0,0,1,1));
-                Debug.Log("[WorldBackgroundEditor] Vista "+e.sprite.name+" strips="+e.runs.Count+" bounds="+sr.bounds);
+                Debug.Log("[WorldBackgroundEditor] Vista "+e.sprite.name+" outline margin="+Margin+" strips="+e.runs.Count+" bounds="+sr.bounds);
             }
-            if(e.bounds!=sr.bounds){e.bounds=sr.bounds;dirty=true;}
+            var bounds=ProtectedBounds(sr.bounds,e.gpu);
+            if(e.bounds!=bounds){e.bounds=bounds;dirty=true;}
         }
         bool changed=dirty;dirty=false;return changed;
     }
@@ -189,7 +230,7 @@ namespace WorldBackgroundEditor {
     }
     internal static void Clear(){
         Restore();
-        foreach(var e in entries) if(e.gpu) Obj.Destroy(e.gpu);
+        foreach(var e in entries){if(e.gpu) Obj.Destroy(e.gpu);}
         entries.Clear();active=false;dirty=false;
     }
  }

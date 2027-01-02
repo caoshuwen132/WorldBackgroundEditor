@@ -1,6 +1,6 @@
 # WorldBackgroundEditor 维护指南
 
-适用于《缺氧》模组「世界背景编辑器」v1.14.2。下文的游戏内部实现以 Windows Steam build 766861 为准。先按任务定位到相关代码。只有接口变化或行为对不上时才需要重新检查游戏程序集。
+适用于《缺氧》模组「世界背景编辑器」v1.14.18。下文的游戏内部实现以 Windows Steam build 766861 为准。先按任务定位到相关代码。只有接口变化或行为对不上时才需要重新检查游戏程序集。
 
 ## 从哪里改
 
@@ -78,7 +78,7 @@ Select-String -Path $log -Pattern 'WorldBackgroundEditor|Exception|ERROR' -Conte
 ## 图片设置与加载
 
 - `Wallpaper.Controls` 在 `Game.LateUpdate` 初始化两个图层。`WallpaperPanelEnabled` 只控制 Ctrl+F8，不能阻止图片初始化。`WallpaperPanel.Refresh` 按固定顺序复用按钮与滑条，回调必须在触发时读取当前 Layer。改变控件数量或顺序时检查索引和旧委托绑定。
-- PlayerPrefs 的 `CSW.WorldBackgroundEditor.Wallpaper` 和追加 `.Ground` 的键分别保存两页。太空默认星环、100%，地下默认幽铃蕨林、25%。CoverPlanet 和 CoverPodVista 默认关闭。保留原有 sample/ 文件 ID，Resolve 将四张图映射到 Space 和 Underground 子目录。user/ 用于兼容旧文档目录。外部图片用绝对路径，个人路径不进仓库。
+- PlayerPrefs 的 `CSW.WorldBackgroundEditor.Wallpaper` 和追加 `.Ground` 的键分别保存两页。太空默认星环、100%，地下默认幽铃蕨林、25%，森林原色、48% 调色强度。Layer.Defaults 同时用于构造和无配置初始化。CoverPlanet 和 CoverPodVista 默认关闭。保留原有 sample/ 文件 ID，Resolve 将四张图映射到 Space 和 Underground 子目录。user/ 用于兼容旧文档目录。外部图片用绝对路径，个人路径不进仓库。
 - `ImagePicker.cs` 调用 Windows 原生对话框。目录按路径和修改时间缓存。箭头使用 75 ms 延迟合并连续选择。CheckHeader 先检查尺寸，UnityWebRequestTexture 只加载本地 file URI。Selection 是预览目标，Options.File 是确认过的选择，异步保存使用快照。Pump 在主线程提交新纹理，切图、选原版和退出时要处理待加载请求。
 - `Preview.html` 使用仓库内的相对路径。更换范例时同步检查文件、Resolve、两个标签、默认值、预览页和 test.ps1。
 
@@ -94,7 +94,9 @@ Select-String -Path $log -Pattern 'WorldBackgroundEditor|Exception|ERROR' -Conte
 
 `Underground.Postfix` 从活动世界 worldZoneTypes 生成按 y 排序的非太空、非火箭舱横条。PatchRows 局部更新，世界或数组变化时重建。格子正上方是太空时，地下侧 0.65 格使用 Shade 渐暗。
 
-1. `PodVista` 跟踪 Vista.OnSpawn 中 anchorToPrintingPod 的 VistaLayers。保留模式根据原版 mask 生成二值纹理和几何轮廓。覆盖模式临时隐藏 mask、layers、border，切回或清理时恢复。只提高渲染队列不能可靠解决遮挡。
+地下页新配置 HideBiomes=true、BiomePreset=1，旧版 JSON 缺失字段保留原有语义。Enabled 独立控制图片，HideBiomes 为 true 时，BiomePreset=-1 使用 BaseRGB 纯色，0–7 使用 BackgroundPicker.ZoneAt 的原版生态。BiomeBackdrop 使用 BiomeTints 分别保存八种生态色，-1 读取 zoneColours。原版颜色与索引副本不随调色改变。TintStrengths 按预设独立保存 0–100，默认 48%，0 时跳过着色。调色盘、RGB 和还原按钮共用 side，选预设不改变 editing 状态，BiomeColor 从原版 images 数组读取所选切片，在 CPU 以 30/59/11 亮度权重调色并保留 alpha，原版材质通过属性块读取副本。Scan 缓存活动世界可着色格的 RGB 偏移和各生态首个视差索引，跳过太空、火箭舱与索引 255。切预设只改私有纹理缓冲；世界、区域数组、源纹理 updateCount 变化或编辑后重建。BiomeColor.Slices 按纹理切片缓存原始像素（最多 8 MiB），按颜色和强度判断是否需要重新上传。RenderRetry 在异常后按 1、2、4、8、16、30 秒退避，成功后重置。仅拦截 worldPlane 的八参数 DrawMesh，在独立属性块绑定两张区域纹理副本，保留原版着色、尺寸和视差。禁止写入原始区域数据。编辑后调用 Invalidate。仅 Solid 在 0% 时提交底色蒙版，生态调色不绘制方格覆盖层。GPU 先写底色，再用 RGB 通道混合图片和阴影，修改底色和不透明度需重新合成。几何路径在图片裁剪时用独立的 baseMesh 绘制完整底色。图片关闭、未加载或不透明度为零时仍允许单独绘制底色。ColorPalette 使用 HSL 色板和亮度条，ColorDrag 处理点按和拖动。WallpaperPanel.Pick 同步 RGB 滑条且不触发反向回调，ClearControls 释放调色纹理。WallpaperPanel.Channel 实时更新 StoredColor 和色块。RGB 滑条追加在四个图片滑条和固定索引的调色强度滑条后，独立显示 0–255，收起时保留颜色。控件追加在共享按钮后，切换标签时调整底部按钮位置。
+
+1. `PodVista` 跟踪 Vista.OnSpawn 中 anchorToPrintingPod 的 VistaLayers。打开时有地下图层才生成蒙版，OutlineMask 将主体轮廓向外扩 3 像素并补边，ProtectedBounds 同比例扩大映射范围。GPU 和几何路径共用输出，原版 border 材质保持不变。关闭时无论图片和底色状态都隐藏 mask、layers、border。兼容旧键 CoverPodVista，true 代表关闭。切回或清理时恢复。只提高渲染队列不能可靠解决遮挡。
 2. `GpuMask.TryDraw` 使用 UI/Default 和独立 ARGB32、24 位深度模板 RenderTexture。写入地下范围、清除打印舱区域、绘制原图与边缘渐变，最后由 Sprites/Default 在队列 2502 绘制。几何路径与 GPU 路径只能有一个提交画面。
 3. **相机易错点**。baseCamera 提供视口与投影信息。提交时沿用 TerrainBG 的 drawLayer，交给所有符合条件的相机绘制。本机记录为 layer 0、camera mask 1073741824。若强制要求主相机包含该层，会在探针前误回退。
 4. 首次使用合适图片时执行 8×8 读回探针。透明通道 PNG、超出设备或 900 万像素预算的视口、探针失败时回退几何蒙版。返回几何时 geometryStale 触发重建。BuildMask 持有拓扑，MapVertices 在铺满时只改 UV。`Game.OnCleanUp` 释放材质、网格、纹理、请求和缓存。研究目录的独立 HLSL 仅用于实验，实际运行无需 Unity 编辑器或另装着色器。
